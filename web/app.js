@@ -87,8 +87,9 @@
     return { indeks: i, nama: cur.nama, ke: i + 1, berikut: next ? next.nama : null,
       kurang: next ? Math.max(0, next.min - totalKg) : 0, progres: next ? (totalKg - cur.min) / (next.min - cur.min) : 1 };
   }
-  function unduhBuku(s, riwayat) {
+  async function unduhBuku(s, riwayat) {
     try {
+      await window.Laporan.siapkan();
       const blob = window.Laporan.pdfBukuTabungan({ siswa: s, riwayat, level: hitungLevel(s.total_kg), cfg: CFG });
       window.Laporan.unduh(blob, `Buku-Tabungan-${s.nama.replace(/[^\w]+/g, "-")}.pdf`);
       toast("Buku tabungan diunduh");
@@ -341,7 +342,7 @@
         ${admin ? `<a class="btn btn-garis" href="#/tarik">Tarik Saldo</a>` : `<a class="btn btn-garis" href="#/saldo">Lihat Saldo</a>`}
       </div>
       <div class="pintasan">
-        <a href="#/rekap"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.rekap}</svg><span><b>Rekap & laporan</b><small>PDF, Excel, CSV</small></span></a>
+        <a href="#/rekap"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.rekap}</svg><span><b>Rekap & laporan</b><small>PDF dan Excel</small></span></a>
         ${admin ? `<a href="#/pengguna"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.kelola}</svg><span><b>Kelola pengguna</b><small>Admin, petugas, siswa</small></span></a>`
           : `<a href="#/saldo"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.saldo}</svg><span><b>Saldo siswa</b><small>Cari dan lihat riwayat</small></span></a>`}
       </div>
@@ -568,8 +569,7 @@
   // ------------------------------------------------------------ rekap & laporan
   const IKON_BERKAS = {
     pdf: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 17v-3M12 17v-6M16 17v-4"/></svg>',
-    xlsx: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg>',
-    csv: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>'
+    xlsx: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg>'
   };
   function svgDonat(lap) {
     const R = 66, C = 2 * Math.PI * R; let off = 0;
@@ -616,8 +616,7 @@
         <p class="small muted" style="margin:0">Untuk arsip sekolah dan laporan hibah. Berisi ringkasan, diagram, rincian setoran, penarikan, dan saldo seluruh siswa.</p>
         <div class="unduh-grid">
           <button type="button" class="unduh utama" data-unduh="pdf">${IKON_BERKAS.pdf}<span><b>PDF</b><small>Dengan diagram, siap cetak</small></span></button>
-          <button type="button" class="unduh" data-unduh="xlsx">${IKON_BERKAS.xlsx}<span><b>Excel</b><small>Tabel berwarna, 4 lembar</small></span></button>
-          <button type="button" class="unduh" data-unduh="csv">${IKON_BERKAS.csv}<span><b>CSV</b><small>Data terstruktur</small></span></button>
+          <button type="button" class="unduh" data-unduh="xlsx">${IKON_BERKAS.xlsx}<span><b>Excel</b><small>4 lembar, siap diolah &amp; dicetak</small></span></button>
         </div></section>
       ${setoran.length ? `
       <section class="card"><h2>Per minggu</h2><p class="small muted" style="margin:0">Ketuk batang untuk melihat rinciannya.</p>
@@ -654,8 +653,9 @@
       await new Promise((ok) => setTimeout(ok, 60));
       try {
         const L = window.Laporan, nama = `Laporan-Bank-Sampah-${lap.kodePeriode}.${t}`;
-        L.unduh(t === "pdf" ? L.pdfLaporan(lap) : t === "xlsx" ? L.excelLaporan(lap) : L.csvLaporan(lap), nama);
-        toast(`Laporan ${t === "xlsx" ? "Excel" : t.toUpperCase()} diunduh`);
+        await L.siapkan();
+        L.unduh(t === "pdf" ? L.pdfLaporan(lap) : L.excelLaporan(lap), nama);
+        toast(`Laporan ${t === "xlsx" ? "Excel" : "PDF"} diunduh`);
       } catch (e) { toast("Gagal membuat laporan: " + e.message, true); }
       finally { b.classList.remove("proses"); b.disabled = false; }
     });
@@ -852,7 +852,7 @@
       if (mode === "sama" && sandiSama.length < 6) { err.textContent = "Kata sandi minimal 6 karakter."; return $("#sandi-sama").focus(); }
       const salah = [];
       const daftar = baris.map((b, i) => {
-        const [nama, kelas, nis] = b.split(/\t|;|,/).map((x) => (x || "").trim());
+        const [nama, kelas, nis] = b.split(b.includes("\t") ? "\t" : /;|,/).map((x) => (x || "").trim());
         if (!nama || !kelas || !nis) salah.push(`baris ${i + 1} belum lengkap`);
         else if (mode === "nis" && nis.length < 6) salah.push(`baris ${i + 1}: NIS kurang dari 6 karakter, pakai "Satu untuk semua"`);
         return { nama, kelas, nis, password: mode === "nis" ? nis : sandiSama };

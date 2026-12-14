@@ -231,7 +231,7 @@ button.row{width:100%;border:none;text-align:left;cursor:pointer}
 .pilih-bulan{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:8px;align-items:center}
 .btn-ikon{min-height:48px;border-radius:12px;border:1.5px solid var(--garis);background:#fff;font-size:24px;font-weight:700;color:var(--hijau);cursor:pointer}
 .btn-ikon:disabled{opacity:.4;cursor:not-allowed}
-.unduh-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.unduh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .unduh{border:1.5px solid var(--garis);background:#fff;border-radius:14px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;text-align:center;min-height:110px}
 .unduh svg{width:30px;height:30px;fill:none;stroke:var(--hijau);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .unduh span{display:flex;flex-direction:column;gap:2px}

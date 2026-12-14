@@ -128,9 +128,9 @@
       async riwayat(siswa_id) {
         const [a, b] = await Promise.all([
           sb.from("setoran").select("id,berat_kg,nilai,dibuat_pada,jenis_sampah(nama)")
-            .eq("siswa_id", siswa_id).order("dibuat_pada", { ascending: false }).limit(100),
+            .eq("siswa_id", siswa_id).order("dibuat_pada", { ascending: false }).limit(1000),
           sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada")
-            .eq("siswa_id", siswa_id).order("dibuat_pada", { ascending: false }).limit(100)
+            .eq("siswa_id", siswa_id).order("dibuat_pada", { ascending: false }).limit(1000)
         ]);
         return ok(a).map(petaSetor).concat(ok(b).map(petaTarik))
           .sort((x, y) => new Date(y.waktu) - new Date(x.waktu));

@@ -42,6 +42,8 @@ Semua orang masuk lewat **satu halaman login** dengan satu kolom **NIS atau emai
 1. Buka **SQL Editor** → **New query**.
 2. Salin seluruh isi `supabase/schema.sql`, tempel, klik **Run**. Harus muncul *Success*.
 
+> Database sudah memakai `schema.sql` versi 2? Cukup jalankan `supabase/pembaruan-v3.sql`, data tidak berubah.
+>
 > Sudah pernah menjalankan `schema.sql` versi pertama? Jalankan dulu `supabase/reset.sql` (menghapus data lama), baru `schema.sql` yang baru.
 
 ## Langkah 3 — Atur login
@@ -117,7 +119,7 @@ Untuk memasang di HP: **Android (Chrome)** pilih menu ⋮ → **Tambahkan ke lay
 | **Setor** | admin, petugas | Cari siswa, pilih jenis sampah, isi berat. Nilainya langsung masuk ke saldo |
 | **Tarik** | admin | Pilih siswa, isi jumlah (atau tombol cepat / Semua saldo), konfirmasi. **Saldo langsung berkurang** |
 | **Saldo** | admin, petugas | Daftar saldo semua siswa dan riwayat tiap siswa |
-| **Rekap & laporan** | admin, petugas | Grafik per minggu dan diagram donat jenis sampah (bisa diketuk), kelas paling aktif, sorotan, pindah bulan dengan tombol ‹ ›. **Unduh laporan PDF, Excel, CSV** |
+| **Rekap & laporan** | admin, petugas | Grafik per minggu dan diagram donat jenis sampah (bisa diketuk), kelas paling aktif, sorotan, pindah bulan dengan tombol ‹ ›. **Unduh laporan PDF dan Excel** |
 | **Kelola → Kelola pengguna** | admin | Tambah, ubah (nama, kelas, NIS, email, peran, kata sandi), hapus akun; impor siswa |
 | **Kelola / Akun** | semua staf | Harga sampah, ganti kata sandi, keluar |
 | **Halaman siswa** | siswa | Saldo, total kg, jumlah yang sudah ditarik, **level penabung** (Bibit → Tunas → Pohon Muda → Pohon Rindang → Penjaga Hutan), **unduh buku tabungan PDF**, riwayat, ganti kata sandi |
@@ -145,11 +147,8 @@ Buka **Rekap & laporan**, pilih bulan, lalu pilih salah satu tombol unduh. Semua
 
 | Format | Isi | Cocok untuk |
 |---|---|---|
-| **PDF** | Kop sekolah, 4 kartu ringkasan, sorotan periode, grafik batang per minggu, diagram donat jenis sampah, peringkat kelas, 10 penabung teratas, rincian setoran dan penarikan, saldo seluruh siswa, kolom tanda tangan guru pendamping | Lampiran laporan hibah, dicetak, dikirim ke kepala sekolah |
-| **Excel (.xlsx)** | 4 lembar berwarna: *Ringkasan* (dengan batang data sebagai diagram di dalam sel), *Setoran*, *Penarikan*, *Saldo Siswa*. Ada filter, judul terkunci saat digulir, dan baris total otomatis | Mengolah data lebih lanjut, membuat grafik sendiri |
-| **CSV** | Data terstruktur: ringkasan, sorotan, komposisi jenis, kelas, per minggu (dengan diagram teks), rincian setoran, penarikan, saldo | Dibuka di aplikasi apa pun, cadangan data |
-
-CSV pada dasarnya hanya teks, jadi tidak bisa berwarna. Kalau butuh laporan yang tampil menarik di Excel, pilih **Excel**.
+| **PDF** | Kop dengan logo sekolah, 4 kartu ringkasan, sorotan periode, grafik batang per minggu, diagram donat jenis sampah, peringkat kelas, 10 penabung teratas, rincian setoran dan penarikan, saldo seluruh siswa, kolom tanda tangan guru pendamping | Lampiran laporan hibah, dicetak, dikirim ke kepala sekolah |
+| **Excel (.xlsx)** | 4 lembar berwarna dengan logo sekolah: *Ringkasan* (dengan batang data sebagai diagram di dalam sel), *Setoran*, *Penarikan*, *Saldo Siswa*. Ada filter, judul terkunci saat digulir, baris total otomatis, judul tabel berulang dan nomor halaman saat dicetak | Mengolah data lebih lanjut, membuat grafik sendiri, cadangan data |
 
 Siswa juga bisa mengunduh **buku tabungan PDF** miliknya sendiri. Admin dan petugas bisa mengunduh buku tabungan siswa mana pun dari menu **Saldo** → pilih siswa.
 
@@ -163,7 +162,7 @@ Siswa juga bisa mengunduh **buku tabungan PDF** miliknya sendiri. Admin dan petu
 | "Belum terdaftar" setelah login | Akun ada di Authentication, tetapi belum dijalankan `admin-pertama.sql` atau belum dibuat lewat menu Pengguna |
 | Aplikasi tidak bisa dibuka setelah libur panjang | Proyek Supabase gratis bisa dijeda kalau lama tidak dipakai. Ping otomatis di `.github/workflows/jaga-supabase.yml` mencegahnya (Senin & Kamis). Kalau tetap terjeda: buka dashboard Supabase, klik **Restore project** (data tidak hilang), lalu cek tab **Actions** di GitHub — aktifkan lagi workflow-nya bila dimatikan GitHub |
 
-Batas paket gratis Supabase dan Cloudflare bisa berubah. Cek halaman harga masing-masing sebelum dipakai. Untuk satu sekolah, kapasitasnya umumnya lebih dari cukup. Unduh CSV rekap setiap akhir bulan sebagai cadangan.
+Batas paket gratis Supabase dan Cloudflare bisa berubah. Cek halaman harga masing-masing sebelum dipakai. Untuk satu sekolah, kapasitasnya umumnya lebih dari cukup. Unduh laporan Excel setiap akhir bulan sebagai cadangan.
 
 ## Struktur file
 
@@ -173,6 +172,7 @@ bank-sampah-digital/
 ├── supabase/
 │   ├── schema.sql                   jalankan sekali (Langkah 2)
 │   ├── admin-pertama.sql            jadikan akun pertama admin (Langkah 4)
+│   ├── pembaruan-v3.sql             hanya untuk database yang sudah memakai versi 2
 │   ├── reset.sql                    hanya jika pernah memasang versi 1
 │   └── functions/kelola-pengguna/
 │       └── index.ts                 tempel di Edge Functions (Langkah 5)
@@ -181,7 +181,7 @@ bank-sampah-digital/
     ├── config.js                    ← isi URL dan kunci Supabase
     ├── app.js                       tampilan dan alur aplikasi
     ├── data.js                      penghubung ke Supabase (dan mode demo)
-    ├── laporan.js, huruf.js         pembuat laporan PDF, Excel, CSV
+    ├── laporan.js, huruf.js         pembuat laporan PDF dan Excel
     ├── styles.css
     ├── manifest.webmanifest, sw.js  agar bisa dipasang di HP
     └── icons/

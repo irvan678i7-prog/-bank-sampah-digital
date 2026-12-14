@@ -1,6 +1,6 @@
 // Service worker: menyimpan tampilan aplikasi supaya cepat dibuka.
 // Data (Supabase) selalu diambil langsung dari internet.
-const CACHE = "bank-sampah-v4";
+const CACHE = "bank-sampah-v5";
 const FILE = ["./", "index.html", "styles.css", "app.js", "data.js", "huruf.js", "laporan.js", "config.js",
   "manifest.webmanifest", "icons/logo-sekolah.png", "icons/favicon-64.png", "icons/icon-192.png"];
 

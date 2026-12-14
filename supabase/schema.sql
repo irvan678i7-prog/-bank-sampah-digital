@@ -1,5 +1,5 @@
 -- =====================================================================
--- Bank Sampah Digital Sekolah — skema database Supabase (versi 2)
+-- Bank Sampah Digital Sekolah — skema database Supabase (versi 3)
 -- Cara pakai: Supabase Dashboard > SQL Editor > New query >
 -- tempel seluruh isi file ini > Run. Cukup dijalankan sekali.
 --
@@ -104,6 +104,7 @@ begin
   new.harga_per_kg := coalesce(new.harga_per_kg, 0);
   new.nilai := round(new.berat_kg * new.harga_per_kg);
   new.petugas_id := auth.uid();
+  new.dibuat_pada := now();   -- waktu dicatat server, tidak bisa dimundurkan dari HP
   return new;
 end $$;
 
@@ -126,6 +127,7 @@ begin
     raise exception 'Saldo tidak cukup. Saldo saat ini Rp %', v_saldo;
   end if;
   new.petugas_id := auth.uid();
+  new.dibuat_pada := now();
   return new;
 end $$;
 
@@ -133,6 +135,10 @@ drop trigger if exists trg_cek_saldo_penarikan on public.penarikan;
 create trigger trg_cek_saldo_penarikan
   before insert on public.penarikan
   for each row execute function public.cek_saldo_penarikan();
+
+-- Fungsi trigger hanya dijalankan oleh trigger, tidak lewat API.
+revoke execute on function public.isi_nilai_setoran()   from public, anon, authenticated;
+revoke execute on function public.cek_saldo_penarikan() from public, anon, authenticated;
 
 -- ---------- View saldo ------------------------------------------------
 -- security_invoker: siswa hanya mendapat baris miliknya sendiri.
@@ -170,7 +176,7 @@ alter table public.penarikan    enable row level security;
 -- Tambah/ubah/hapus akun hanya lewat fungsi kelola-pengguna.
 drop policy if exists "pengguna: baca" on public.pengguna;
 create policy "pengguna: baca" on public.pengguna for select
-  using (id = auth.uid() or public.is_admin());
+  using (id = (select auth.uid()) or public.is_admin());
 
 drop policy if exists "siswa: baca"       on public.siswa;
 drop policy if exists "siswa: admin ubah" on public.siswa;
