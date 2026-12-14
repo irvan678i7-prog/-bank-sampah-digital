@@ -249,7 +249,7 @@
       else if (hal === "naik-kelas" && admin) await halamanNaikKelas();
       else if (hal === "cadangan" && admin) await halamanCadangan();
       else if (hal === "kelola") await halamanKelola();
-      else await halamanBeranda();
+      else { view.dataset.hal = "beranda"; delete view.dataset.sub; await halamanBeranda(); }
     } catch (e) { tampilError(e); }
   }
 
