@@ -1,0 +1,188 @@
+# Panduan Setup Bank Sampah Digital — SMA Muhammadiyah Al-Ghifari (versi 3)
+
+Aplikasi ini terdiri dari tiga bagian, semuanya memakai layanan gratis:
+
+| Bagian | Layanan | Isi folder |
+|---|---|---|
+| Database dan login | Supabase | `supabase/schema.sql`, `supabase/admin-pertama.sql` |
+| Fungsi kelola pengguna (khusus admin) | Supabase Edge Functions | `supabase/functions/kelola-pengguna/index.ts` |
+| Tampilan aplikasi | Cloudflare Pages | `web/` |
+
+Perkiraan waktu setup: 45–60 menit. Cukup pakai laptop dan browser, tidak perlu memasang program apa pun.
+
+> **Mau mencoba dulu?** Buka `web/index.html` di Chrome laptop. Aplikasi berjalan dalam **mode demo** dengan akun contoh:
+> - Siswa: NIS `240001`, kata sandi `240001` (di halaman login ada tombol untuk mengisi akun demo otomatis)
+> - Admin: `admin@demo.id` / `admin123`
+> - Petugas: `petugas@demo.id` / `petugas123`
+
+---
+
+## Tiga jenis akun
+
+| Peran | Login dengan | Bisa apa |
+|---|---|---|
+| **Admin** (guru pendamping) | Email | Semua fitur: setor, **tarik saldo**, ubah harga, **tambah/ubah/hapus pengguna**, rekap |
+| **Petugas** (siswa petugas) | Email | Catat setoran, lihat saldo dan rekap. Tidak bisa tarik saldo. |
+| **Siswa** | NIS | Hanya melihat saldo dan riwayatnya sendiri, dan mengganti kata sandinya |
+
+Semua orang masuk lewat **satu halaman login** dengan satu kolom **NIS atau email**. Sistem mengenali otomatis: kalau yang diketik berisi `@`, dianggap email admin/petugas; selain itu dianggap NIS siswa. Saat mengetik, muncul penanda "Masuk sebagai Siswa" atau "Masuk sebagai Admin / Petugas".
+
+---
+
+## Langkah 1 — Buat proyek Supabase
+
+1. Buka **supabase.com**, daftar, lalu klik **New project**.
+2. Isi nama proyek, misalnya `bank-sampah-sekolah`.
+3. Buat **Database Password** yang kuat dan simpan baik-baik.
+4. Pilih **Region** terdekat, misalnya **Southeast Asia (Singapore)**.
+5. Klik **Create new project** dan tunggu 1–2 menit.
+
+## Langkah 2 — Buat tabel database
+
+1. Buka **SQL Editor** → **New query**.
+2. Salin seluruh isi `supabase/schema.sql`, tempel, klik **Run**. Harus muncul *Success*.
+
+> Sudah pernah menjalankan `schema.sql` versi pertama? Jalankan dulu `supabase/reset.sql` (menghapus data lama), baru `schema.sql` yang baru.
+
+## Langkah 3 — Atur login
+
+1. Buka **Authentication** → **Sign In / Providers** (atau **Settings**). Matikan **Allow new users to sign up**. Semua akun dibuat oleh admin dari aplikasi.
+2. Masih di Authentication, buka **Rate Limits**. Naikkan batas **sign-in** (misalnya 150 per 5 menit). Ini penting kalau banyak siswa masuk bersamaan dari wifi sekolah yang sama.
+
+## Langkah 4 — Buat akun admin pertama
+
+1. **Authentication** → **Users** → **Add user** → **Create new user**. Isi email dan kata sandi guru, centang **Auto Confirm User**, lalu simpan.
+2. **SQL Editor** → **New query** → salin isi `supabase/admin-pertama.sql`. Ganti email dan nama, lalu **Run**.
+
+Akun lain (admin kedua, petugas, siswa) dibuat langsung dari aplikasi.
+
+## Langkah 5 — Pasang fungsi kelola pengguna
+
+Fungsi ini yang membuat admin bisa menambah, mengubah, dan menghapus akun dari aplikasi dengan aman. Kunci rahasia Supabase tetap di server, tidak pernah ada di HP.
+
+1. Di menu kiri, buka **Edge Functions** → **Deploy a new function** → **Via Editor**.
+2. Beri nama persis: `kelola-pengguna`
+3. Hapus contoh kode, lalu tempel seluruh isi `supabase/functions/kelola-pengguna/index.ts`.
+4. Klik **Deploy function** dan tunggu sampai selesai.
+
+Biarkan pengaturan **Verify JWT** tetap menyala (bawaan). Kalau menu di dashboard berbeda, cari opsi untuk membuat Edge Function lewat editor di browser.
+
+## Langkah 6 — Hubungkan aplikasi ke Supabase
+
+1. **Project Settings** → **API** (di versi baru: **API Keys** dan **Data API**). Salin:
+   - **Project URL**, contoh `https://abcdxyz.supabase.co`
+   - **anon public key** atau **publishable key**
+2. Buka `web/config.js` dengan Notepad, isi:
+
+```js
+window.APP_CONFIG = {
+  NAMA_SEKOLAH: "SMA Muhammadiyah Al-Ghifari",
+  NAMA_PROGRAM: "Tabungan Hijau",
+  SUPABASE_URL: "https://abcdxyz.supabase.co",
+  SUPABASE_ANON_KEY: "tempel-kunci-anon-di-sini",
+  DOMAIN_SISWA: "siswa.banksampah.example"
+};
+```
+
+> **Jangan** memasukkan **service_role key** atau **secret key** ke file ini.
+>
+> `DOMAIN_SISWA` dibiarkan saja. Siswa login dengan NIS, dan di balik layar NIS diubah menjadi alamat seperti `240001@siswa.banksampah.example`. Alamat ini tidak pernah dikirimi email.
+
+## Langkah 7 — Online-kan di Cloudflare Pages
+
+1. Buka **dash.cloudflare.com**, daftar gratis.
+2. **Workers & Pages** → **Create** → tab **Pages** → **Upload assets**.
+3. Beri nama proyek, misalnya `bank-sampah-smansa`. Alamatnya menjadi `https://bank-sampah-smansa.pages.dev`.
+4. Seret **isi folder `web`** ke kotak unggah, lalu klik **Deploy site**.
+
+Kalau nanti ada perubahan file, unggah ulang lewat **Create new deployment** di proyek yang sama.
+
+## Langkah 8 — Isi data awal
+
+1. Buka alamat aplikasi, ketik email admin dan kata sandi, lalu **Masuk**.
+2. **Kelola** → isi **harga per kg** tiap jenis sampah → **Simpan Harga**.
+3. **Kelola** → **Kelola pengguna** → **Impor Siswa**. Salin kolom Nama, Kelas, NIS dari Excel, tempel, pilih kata sandi awal (sama dengan NIS, atau satu untuk semua), lalu **Impor dan Buat Akun**. Maksimal 100 siswa per impor.
+4. **Tambah Pengguna** → pilih **Petugas** untuk siswa petugas (login pakai email).
+5. Bagikan alamat aplikasi ke siswa. Mereka cukup mengetik NIS dan kata sandi awal di halaman login yang sama, lalu sebaiknya langsung mengganti kata sandi.
+
+Untuk memasang di HP: **Android (Chrome)** pilih menu ⋮ → **Tambahkan ke layar utama**. **iPhone (Safari)** pilih Bagikan → **Tambahkan ke Layar Utama**.
+
+---
+
+## Fitur
+
+| Menu | Peran | Fungsi |
+|---|---|---|
+| **Beranda** | admin, petugas | Total sampah bulan ini, setoran terbaru, tombol cepat |
+| **Setor** | admin, petugas | Cari siswa, pilih jenis sampah, isi berat. Nilainya langsung masuk ke saldo |
+| **Tarik** | admin | Pilih siswa, isi jumlah (atau tombol cepat / Semua saldo), konfirmasi. **Saldo langsung berkurang** |
+| **Saldo** | admin, petugas | Daftar saldo semua siswa dan riwayat tiap siswa |
+| **Rekap & laporan** | admin, petugas | Grafik per minggu dan diagram donat jenis sampah (bisa diketuk), kelas paling aktif, sorotan, pindah bulan dengan tombol ‹ ›. **Unduh laporan PDF, Excel, CSV** |
+| **Kelola → Kelola pengguna** | admin | Tambah, ubah (nama, kelas, NIS, email, peran, kata sandi), hapus akun; impor siswa |
+| **Kelola / Akun** | semua staf | Harga sampah, ganti kata sandi, keluar |
+| **Halaman siswa** | siswa | Saldo, total kg, jumlah yang sudah ditarik, **level penabung** (Bibit → Tunas → Pohon Muda → Pohon Rindang → Penjaga Hutan), **unduh buku tabungan PDF**, riwayat, ganti kata sandi |
+
+**Cara kerja tarik saldo:** saldo dihitung dari total setoran dikurangi total penarikan. Setelah admin menekan **Ya, tarik**, penarikan tercatat dan saldo siswa langsung berkurang di semua layar, termasuk di akun siswa itu sendiri. Penarikan yang melebihi saldo otomatis ditolak oleh database.
+
+**Menghapus akun:**
+- Siswa yang belum pernah menyetor: akun dan datanya terhapus seluruhnya.
+- Siswa yang sudah punya riwayat: akunnya dihapus (tidak bisa login, hilang dari daftar), tetapi riwayat setoran tetap disimpan untuk laporan.
+- Admin tidak bisa menghapus atau mengubah peran akunnya sendiri, supaya tidak terkunci dari aplikasi.
+
+**Lupa kata sandi:** admin membuka **Kelola pengguna** → pilih akun → isi **Kata sandi baru** → **Simpan Perubahan**.
+
+## Keamanan yang sudah ada
+
+- Nilai setoran dihitung oleh database, jadi tidak bisa diubah dari HP.
+- Harga lama tersimpan di tiap setoran, sehingga mengubah harga tidak mengubah saldo lama.
+- Siswa hanya bisa membaca datanya sendiri. Ini dijaga oleh database, bukan hanya oleh tampilan.
+- Hanya admin yang bisa menarik saldo dan mengelola akun, juga dijaga oleh database dan fungsi server.
+- Kunci rahasia Supabase hanya ada di Edge Function, tidak pernah dikirim ke HP.
+
+## Laporan untuk hibah dan arsip
+
+Buka **Rekap & laporan**, pilih bulan, lalu pilih salah satu tombol unduh. Semua laporan dibuat langsung di HP atau laptop, tanpa perlu internet tambahan.
+
+| Format | Isi | Cocok untuk |
+|---|---|---|
+| **PDF** | Kop sekolah, 4 kartu ringkasan, sorotan periode, grafik batang per minggu, diagram donat jenis sampah, peringkat kelas, 10 penabung teratas, rincian setoran dan penarikan, saldo seluruh siswa, kolom tanda tangan guru pendamping | Lampiran laporan hibah, dicetak, dikirim ke kepala sekolah |
+| **Excel (.xlsx)** | 4 lembar berwarna: *Ringkasan* (dengan batang data sebagai diagram di dalam sel), *Setoran*, *Penarikan*, *Saldo Siswa*. Ada filter, judul terkunci saat digulir, dan baris total otomatis | Mengolah data lebih lanjut, membuat grafik sendiri |
+| **CSV** | Data terstruktur: ringkasan, sorotan, komposisi jenis, kelas, per minggu (dengan diagram teks), rincian setoran, penarikan, saldo | Dibuka di aplikasi apa pun, cadangan data |
+
+CSV pada dasarnya hanya teks, jadi tidak bisa berwarna. Kalau butuh laporan yang tampil menarik di Excel, pilih **Excel**.
+
+Siswa juga bisa mengunduh **buku tabungan PDF** miliknya sendiri. Admin dan petugas bisa mengunduh buku tabungan siswa mana pun dari menu **Saldo** → pilih siswa.
+
+## Kalau ada masalah
+
+| Pesan | Penyebab dan solusi |
+|---|---|
+| "Fungsi kelola-pengguna belum terpasang" | Langkah 5 belum dilakukan, atau nama fungsinya bukan persis `kelola-pengguna` |
+| "Format email tidak valid" saat membuat akun siswa | Ganti `DOMAIN_SISWA` di `config.js` **dan** di baris `DOMAIN_SISWA` di `index.ts` dengan nilai yang sama, misalnya `siswa.namasekolah.sch.id`, lalu deploy ulang keduanya |
+| "Terlalu banyak percobaan masuk" | Naikkan batas sign-in (Langkah 3 poin 2) |
+| "Belum terdaftar" setelah login | Akun ada di Authentication, tetapi belum dijalankan `admin-pertama.sql` atau belum dibuat lewat menu Pengguna |
+| Aplikasi tidak bisa dibuka setelah libur panjang | Proyek Supabase gratis bisa dijeda kalau lama tidak dipakai. Ping otomatis di `.github/workflows/jaga-supabase.yml` mencegahnya (Senin & Kamis). Kalau tetap terjeda: buka dashboard Supabase, klik **Restore project** (data tidak hilang), lalu cek tab **Actions** di GitHub — aktifkan lagi workflow-nya bila dimatikan GitHub |
+
+Batas paket gratis Supabase dan Cloudflare bisa berubah. Cek halaman harga masing-masing sebelum dipakai. Untuk satu sekolah, kapasitasnya umumnya lebih dari cukup. Unduh CSV rekap setiap akhir bulan sebagai cadangan.
+
+## Struktur file
+
+```
+bank-sampah-digital/
+├── PANDUAN.md
+├── supabase/
+│   ├── schema.sql                   jalankan sekali (Langkah 2)
+│   ├── admin-pertama.sql            jadikan akun pertama admin (Langkah 4)
+│   ├── reset.sql                    hanya jika pernah memasang versi 1
+│   └── functions/kelola-pengguna/
+│       └── index.ts                 tempel di Edge Functions (Langkah 5)
+└── web/                             unggah isi folder ini ke Cloudflare (Langkah 7)
+    ├── index.html
+    ├── config.js                    ← isi URL dan kunci Supabase
+    ├── app.js                       tampilan dan alur aplikasi
+    ├── data.js                      penghubung ke Supabase (dan mode demo)
+    ├── laporan.js, huruf.js         pembuat laporan PDF, Excel, CSV
+    ├── styles.css
+    ├── manifest.webmanifest, sw.js  agar bisa dipasang di HP
+    └── icons/
+```

@@ -1,0 +1,745 @@
+// ================================================================
+// Laporan: PDF berdiagram, Excel berformat, dan CSV terstruktur.
+// Semua dibuat langsung di browser, tanpa pustaka dari internet,
+// jadi tetap bisa diunduh walau sinyal lemah.
+// ================================================================
+(function () {
+  "use strict";
+
+  const HIJAU = "#1F6B4A", HIJAU_TUA = "#164F37", HIJAU_MUDA = "#7FB896", PUCAT = "#EAF3E4",
+    KUNING = "#E8A93A", TEKS = "#16241C", ABU = "#4B5E53", GARIS = "#D5E3CC";
+  const WARNA_JENIS = ["#1F6B4A", "#E8A93A", "#7FB896", "#3F7CAC", "#B5654A", "#8A6FB0", "#5A6B62"];
+
+  const rupiah = (n) => "Rp " + Math.round(Number(n) || 0).toLocaleString("id-ID");
+  const kg = (n, d) => (Number(n) || 0).toLocaleString("id-ID", { maximumFractionDigits: d == null ? 1 : d }) + " kg";
+  const persen = (n) => (Math.round(n * 1000) / 10).toLocaleString("id-ID") + "%";
+  const tglPendek = (d) => new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+  const tglJam = (d) => new Date(d).toLocaleString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  // ============================================================ data laporan
+  // Menyusun semua angka laporan sekali, dipakai layar Rekap, PDF, Excel, CSV.
+  function susun(o) {
+    const { setoran, penarikan, saldo, dari, sampai, cfg } = o;
+    const totalKg = setoran.reduce((a, r) => a + r.berat_kg, 0);
+    const totalNilai = setoran.reduce((a, r) => a + r.nilai, 0);
+    const totalTarik = penarikan.reduce((a, r) => a + r.nilai, 0);
+    const siswaSet = new Set(setoran.map((r) => r.nama + "|" + r.kelas));
+
+    const hariAkhir = new Date(sampai - 1).getDate();
+    const bulanPendek = dari.toLocaleDateString("id-ID", { month: "short" });
+    const mingguan = [];
+    for (let i = 0; i * 7 < hariAkhir; i++) {
+      const a = i * 7 + 1, b = Math.min(hariAkhir, a + 6);
+      mingguan.push({ label: "Minggu " + (i + 1), pendek: "Mg " + (i + 1), rentang: `${a}–${b} ${bulanPendek}`, kg: 0, nilai: 0, setoran: 0 });
+    }
+    setoran.forEach((r) => {
+      const m = mingguan[Math.min(mingguan.length - 1, Math.floor((new Date(r.waktu).getDate() - 1) / 7))];
+      m.kg += r.berat_kg; m.nilai += r.nilai; m.setoran++;
+    });
+
+    function kelompok(kunci) {
+      const m = new Map();
+      setoran.forEach((r) => {
+        const k = kunci(r);
+        const x = m.get(k) || { nama: k, kg: 0, nilai: 0, setoran: 0, siswa: new Set() };
+        x.kg += r.berat_kg; x.nilai += r.nilai; x.setoran++; x.siswa.add(r.nama + "|" + r.kelas);
+        m.set(k, x);
+      });
+      return Array.from(m.values()).map((x) => ({ ...x, siswa: x.siswa.size, porsi: totalKg ? x.kg / totalKg : 0 }))
+        .sort((a, b) => b.kg - a.kg);
+    }
+    const perJenis = kelompok((r) => r.jenis).map((x, i) => ({ ...x, warna: WARNA_JENIS[i % WARNA_JENIS.length] }));
+    const perKelas = kelompok((r) => r.kelas);
+    const perSiswa = kelompok((r) => r.nama + "|" + r.kelas).map((x) => {
+      const [nama, kelas] = x.nama.split("|"); return { ...x, nama, kelas };
+    });
+
+    const sorotan = [];
+    if (perJenis.length) sorotan.push(`${perJenis[0].nama} paling banyak terkumpul: ${kg(perJenis[0].kg)} (${persen(perJenis[0].porsi)} dari total).`);
+    if (perKelas.length) sorotan.push(`Kelas ${perKelas[0].nama} paling aktif dengan ${kg(perKelas[0].kg)} dari ${perKelas[0].siswa} siswa.`);
+    const mgSibuk = mingguan.slice().sort((a, b) => b.kg - a.kg)[0];
+    if (mgSibuk && mgSibuk.kg > 0) sorotan.push(`${mgSibuk.label} (${mgSibuk.rentang}) adalah minggu tersibuk: ${kg(mgSibuk.kg)} dari ${mgSibuk.setoran} setoran.`);
+    if (perSiswa.length) sorotan.push(`Penabung teratas: ${perSiswa[0].nama} (${perSiswa[0].kelas}) dengan ${kg(perSiswa[0].kg)}.`);
+    sorotan.push(penarikan.length
+      ? `Penarikan periode ini ${rupiah(totalTarik)} (${penarikan.length} kali). Total saldo seluruh siswa saat ini ${rupiah(saldo.reduce((a, s) => a + s.saldo, 0))}.`
+      : `Belum ada penarikan pada periode ini. Total saldo seluruh siswa saat ini ${rupiah(saldo.reduce((a, s) => a + s.saldo, 0))}.`);
+
+    return {
+      sekolah: cfg.NAMA_SEKOLAH || "Sekolah", program: cfg.NAMA_PROGRAM || "Tabungan Hijau",
+      periode: dari.toLocaleDateString("id-ID", { month: "long", year: "numeric" }),
+      kodePeriode: `${dari.getFullYear()}-${String(dari.getMonth() + 1).padStart(2, "0")}`,
+      dibuat: new Date(),
+      ringkas: {
+        totalKg, totalNilai, totalTarik, jumlahSetor: setoran.length, jumlahTarik: penarikan.length,
+        siswaTerlibat: siswaSet.size, rataSetor: setoran.length ? totalKg / setoran.length : 0,
+        saldoBeredar: saldo.reduce((a, s) => a + s.saldo, 0), jumlahSiswa: saldo.length
+      },
+      mingguan, perJenis, perKelas, perSiswa, sorotan,
+      setoran, penarikan, saldo: saldo.slice().sort((a, b) => b.saldo - a.saldo)
+    };
+  }
+
+  // ============================================================ PDF mini
+  const A4W = 595.28, A4H = 841.89, M = 36, LK = A4W - 2 * M;
+  const LH = window.LEBAR_HURUF || { normal: [], tebal: [] };
+  const KHUSUS = { 0x2013: 0x96, 0x2014: 0x97, 0x2022: 0x95, 0x2026: 0x85, 0x2018: 0x91, 0x2019: 0x92,
+    0x201C: 0x93, 0x201D: 0x94, 0x20AC: 0x80, 0x2212: 0x2D, 0x00A0: 0x20, 0x2248: 0x7E };
+  function kode(ch) {
+    const c = ch.codePointAt(0);
+    if (KHUSUS[c] !== undefined) return KHUSUS[c];
+    if ((c >= 32 && c <= 126) || (c >= 0xA0 && c <= 0xFF)) return c;
+    return 63;
+  }
+  function lebar(s, size, tebal) {
+    const t = tebal ? LH.tebal : LH.normal; let w = 0;
+    for (const ch of String(s)) w += t[kode(ch) - 32] || 556;
+    return w * size / 1000;
+  }
+  function potong(s, maks, size, tebal) {
+    s = String(s);
+    if (lebar(s, size, tebal) <= maks) return s;
+    while (s.length > 1 && lebar(s + "…", size, tebal) > maks) s = s.slice(0, -1);
+    return s.trimEnd() + "…";
+  }
+  function bungkus(s, maks, size, tebal) {
+    const kata = String(s).split(/\s+/), baris = []; let cur = "";
+    kata.forEach((k) => {
+      const coba = cur ? cur + " " + k : k;
+      if (lebar(coba, size, tebal) <= maks || !cur) cur = coba; else { baris.push(cur); cur = k; }
+    });
+    if (cur) baris.push(cur);
+    return baris;
+  }
+  function escPdf(s) {
+    let o = "";
+    for (const ch of String(s)) {
+      const k = kode(ch);
+      if (k === 40 || k === 41 || k === 92) o += "\\" + String.fromCharCode(k);
+      else if (k < 32 || k > 126) o += "\\" + k.toString(8).padStart(3, "0");
+      else o += String.fromCharCode(k);
+    }
+    return o;
+  }
+  const f = (v) => (Math.round(v * 100) / 100).toString();
+  const rgb = (hex) => { const h = hex.replace("#", ""); return [0, 2, 4].map((i) => f(parseInt(h.substr(i, 2), 16) / 255)).join(" "); };
+
+  function Pdf(judul) { this.judul = judul; this.halaman = []; this.ops = null; }
+  Pdf.prototype = {
+    baru() { this.ops = []; this.halaman.push(this.ops); },
+    o(s) { this.ops.push(s); },
+    kotak(x, y, w, h, warna, r) {
+      this.o(rgb(warna) + " rg");
+      const Y = A4H - y - h;
+      if (!r) { this.o(`${f(x)} ${f(Y)} ${f(w)} ${f(h)} re f`); return; }
+      const k = 0.5523 * r;
+      this.o(`${f(x + r)} ${f(Y)} m ${f(x + w - r)} ${f(Y)} l ${f(x + w - r + k)} ${f(Y)} ${f(x + w)} ${f(Y + r - k)} ${f(x + w)} ${f(Y + r)} c ` +
+        `${f(x + w)} ${f(Y + h - r)} l ${f(x + w)} ${f(Y + h - r + k)} ${f(x + w - r + k)} ${f(Y + h)} ${f(x + w - r)} ${f(Y + h)} c ` +
+        `${f(x + r)} ${f(Y + h)} l ${f(x + r - k)} ${f(Y + h)} ${f(x)} ${f(Y + h - r + k)} ${f(x)} ${f(Y + h - r)} c ` +
+        `${f(x)} ${f(Y + r)} l ${f(x)} ${f(Y + r - k)} ${f(x + r - k)} ${f(Y)} ${f(x + r)} ${f(Y)} c h f`);
+    },
+    garis(x1, y1, x2, y2, warna, tebal) {
+      this.o(`${rgb(warna)} RG ${f(tebal || 0.6)} w ${f(x1)} ${f(A4H - y1)} m ${f(x2)} ${f(A4H - y2)} l S`);
+    },
+    teks(s, x, y, opt) {
+      opt = opt || {};
+      const size = opt.size || 10, tebal = !!opt.tebal;
+      const str = opt.maks ? potong(s, opt.maks, size, tebal) : String(s);
+      const w = lebar(str, size, tebal);
+      const tx = opt.rata === "kanan" ? x - w : opt.rata === "tengah" ? x - w / 2 : x;
+      this.o(`BT /${tebal ? "F2" : "F1"} ${f(size)} Tf ${rgb(opt.warna || TEKS)} rg ${f(tx)} ${f(A4H - y)} Td (${escPdf(str)}) Tj ET`);
+      return w;
+    },
+    lingkaran(cx, cy, r, warna) { this.irisan(cx, cy, 0, r, 0, Math.PI * 2, warna); },
+    // irisan donat; sudut dari atas searah jarum jam
+    irisan(cx, cy, r0, r1, a0, a1, warna) {
+      const Y = A4H - cy;
+      const p = (r, a) => [cx + r * Math.sin(a), Y + r * Math.cos(a)];
+      const busur = (r, a, b) => {
+        const n = Math.max(1, Math.ceil(Math.abs(b - a) / (Math.PI / 2))), d = (b - a) / n, k = 4 / 3 * Math.tan(d / 4);
+        let s = "";
+        for (let i = 0; i < n; i++) {
+          const t1 = a + i * d, t2 = t1 + d, [x1, y1] = p(r, t1), [x2, y2] = p(r, t2);
+          s += `${f(x1 + k * r * Math.cos(t1))} ${f(y1 - k * r * Math.sin(t1))} ${f(x2 - k * r * Math.cos(t2))} ${f(y2 + k * r * Math.sin(t2))} ${f(x2)} ${f(y2)} c `;
+        }
+        return s;
+      };
+      const [sx, sy] = p(r1, a0);
+      let path = `${f(sx)} ${f(sy)} m ` + busur(r1, a0, a1);
+      if (r0 > 0) { const [ix, iy] = p(r0, a1); path += `${f(ix)} ${f(iy)} l ` + busur(r0, a1, a0); }
+      else path += `${f(cx)} ${f(Y)} l `;
+      this.o(`${rgb(warna)} rg ${path}h f`);
+    },
+    hasil() {
+      const objs = [null, null];
+      const tambah = (s) => { objs.push(s); return objs.length; };
+      const f1 = tambah("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+      const f2 = tambah("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+      const kids = this.halaman.map((ops) => {
+        const isi = ops.join("\n");
+        const c = tambah(`<< /Length ${isi.length} >>\nstream\n${isi}\nendstream`);
+        return tambah(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4W} ${A4H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${c} 0 R >>`);
+      });
+      objs[0] = "<< /Type /Catalog /Pages 2 0 R >>";
+      objs[1] = `<< /Type /Pages /Kids [${kids.map((k) => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
+      const info = tambah(`<< /Title (${escPdf(this.judul)}) /Producer (Bank Sampah Digital) >>`);
+      let out = "%PDF-1.4\n%âãÏÓ\n";
+      const offs = [];
+      objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+      const xref = out.length;
+      out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+      out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+      const b = new Uint8Array(out.length);
+      for (let i = 0; i < out.length; i++) b[i] = out.charCodeAt(i) & 0xff;
+      return new Blob([b], { type: "application/pdf" });
+    }
+  };
+
+  // ---------- potongan desain yang dipakai bersama
+  function kop(pdf, atas, judul, baris2, baris3) {
+    pdf.kotak(0, 0, A4W, 128, HIJAU);
+    pdf.lingkaran(A4W - 34, 22, 86, "#24764F");
+    pdf.lingkaran(A4W - 150, 104, 18, "#24764F");
+    pdf.kotak(M, 34, 40, 40, "#FFFFFF", 10);
+    pdf.lingkaran(M + 20, 53, 12, HIJAU_MUDA);
+    pdf.garis(M + 20, 45, M + 20, 63, "#FFFFFF", 2);
+    pdf.garis(M + 20, 55, M + 14, 50, "#FFFFFF", 2);
+    pdf.garis(M + 20, 59, M + 26, 54, "#FFFFFF", 2);
+    pdf.lingkaran(M + 31, 66, 5, KUNING);
+    pdf.teks(atas, M + 54, 42, { size: 8.5, tebal: true, warna: "#BFE0CC" });
+    pdf.teks(judul, M + 54, 65, { size: 19, tebal: true, warna: "#FFFFFF", maks: LK - 60 });
+    pdf.teks(baris2, M + 54, 84, { size: 10.5, warna: "#E3F1E8", maks: LK - 60 });
+    pdf.teks(baris3, M + 54, 102, { size: 8.5, warna: "#BFE0CC", maks: LK - 60 });
+    pdf.kotak(0, 128, A4W, 4, KUNING);
+  }
+  function kopKecil(pdf, teks) {
+    pdf.kotak(0, 0, A4W, 34, HIJAU);
+    pdf.teks(teks, M, 21, { size: 9, tebal: true, warna: "#FFFFFF", maks: LK });
+    pdf.kotak(0, 34, A4W, 2.5, KUNING);
+  }
+  function kakiHalaman(pdf, kiri) {
+    const n = pdf.halaman.length;
+    pdf.halaman.forEach((ops, i) => {
+      pdf.ops = ops;
+      pdf.garis(M, A4H - 34, A4W - M, A4H - 34, GARIS, 0.6);
+      pdf.teks(kiri, M, A4H - 20, { size: 7.5, warna: ABU, maks: LK - 90 });
+      pdf.teks(`Halaman ${i + 1} dari ${n}`, A4W - M, A4H - 20, { size: 7.5, warna: ABU, rata: "kanan" });
+    });
+  }
+  function judulBagian(pdf, y, judul, sub) {
+    pdf.teks(judul, M, y, { size: 12.5, tebal: true, warna: TEKS });
+    if (sub) pdf.teks(sub, M, y + 13, { size: 8.5, warna: ABU });
+    return y + (sub ? 24 : 14);
+  }
+  function kartu(pdf, x, y, w, h, label, nilai, sub, aksen) {
+    pdf.kotak(x, y, w, h, aksen ? HIJAU : PUCAT, 8);
+    pdf.teks(label, x + 12, y + 18, { size: 8, warna: aksen ? "#D6EBDD" : ABU, maks: w - 24 });
+    pdf.teks(nilai, x + 12, y + 41, { size: 16, tebal: true, warna: aksen ? "#FFFFFF" : HIJAU, maks: w - 20 });
+    if (sub) pdf.teks(sub, x + 12, y + 57, { size: 7.5, warna: aksen ? "#D6EBDD" : ABU, maks: w - 24 });
+  }
+  function langkahRapi(maks) {
+    if (maks <= 0) return 1;
+    const kasar = maks / 4, p = Math.pow(10, Math.floor(Math.log10(kasar))), n = kasar / p;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+  }
+
+  // Tabel berhalaman: kepala diulang di halaman baru.
+  function tabel(pdf, st, kolom, baris, opt) {
+    opt = opt || {};
+    const tinggi = 17, ukuran = 8.5;
+    const kepala = () => {
+      pdf.kotak(M, st.y, LK, tinggi + 2, HIJAU, 4);
+      let x = M;
+      kolom.forEach((k) => {
+        const tx = k.rata === "kanan" ? x + k.lebar - 6 : x + 6;
+        pdf.teks(k.judul, tx, st.y + 12.5, { size: 8, tebal: true, warna: "#FFFFFF", rata: k.rata === "kanan" ? "kanan" : undefined, maks: k.lebar - 10 });
+        x += k.lebar;
+      });
+      st.y += tinggi + 2;
+    };
+    const cukup = (h) => { if (st.y + h > A4H - 50) { pdf.baru(); kopKecil(pdf, st.kopKecil); st.y = 58; if (opt.lanjut) { pdf.teks(opt.lanjut, M, st.y, { size: 9, tebal: true, warna: ABU }); st.y += 10; } kepala(); } };
+    cukup(tinggi * 3); kepala();
+    baris.forEach((r, i) => {
+      cukup(tinggi);
+      if (i % 2 === 1) pdf.kotak(M, st.y, LK, tinggi, "#F4F8F1");
+      let x = M;
+      kolom.forEach((k) => {
+        const v = k.ambil(r, i);
+        const tx = k.rata === "kanan" ? x + k.lebar - 6 : x + 6;
+        pdf.teks(v, tx, st.y + 11.8, { size: ukuran, tebal: !!k.tebal, warna: k.warna ? k.warna(r) : TEKS, rata: k.rata === "kanan" ? "kanan" : undefined, maks: k.lebar - 10 });
+        x += k.lebar;
+      });
+      st.y += tinggi;
+    });
+    if (opt.total) {
+      cukup(tinggi + 4);
+      pdf.kotak(M, st.y + 2, LK, tinggi + 2, PUCAT, 4);
+      let x = M;
+      kolom.forEach((k, i) => {
+        const v = opt.total[i];
+        if (v) pdf.teks(v, k.rata === "kanan" ? x + k.lebar - 6 : x + 6, st.y + 14.5, { size: 8.5, tebal: true, warna: HIJAU, rata: k.rata === "kanan" ? "kanan" : undefined, maks: k.lebar - 10 });
+        x += k.lebar;
+      });
+      st.y += tinggi + 4;
+    }
+    st.y += 18;
+  }
+
+  // ---------- diagram
+  function grafikMingguan(pdf, lap, y) {
+    const x0 = M + 34, x1 = A4W - M, atas = y, bawah = y + 128;
+    const maks = Math.max(...lap.mingguan.map((m) => m.kg), 0.001);
+    const langkah = langkahRapi(maks), puncak = Math.max(langkah * Math.ceil(maks / langkah), langkah);
+    for (let v = 0; v <= puncak + 1e-9; v += langkah) {
+      const gy = bawah - (v / puncak) * (bawah - atas);
+      pdf.garis(x0, gy, x1, gy, v === 0 ? "#9DB8A7" : "#E3ECDD", v === 0 ? 1 : 0.6);
+      pdf.teks(v.toLocaleString("id-ID"), x0 - 6, gy + 3, { size: 7.5, warna: ABU, rata: "kanan" });
+    }
+    const slot = (x1 - x0) / lap.mingguan.length, bw = Math.min(58, slot * 0.56);
+    const tertinggi = lap.mingguan.reduce((a, m, i) => (m.kg > lap.mingguan[a].kg ? i : a), 0);
+    lap.mingguan.forEach((m, i) => {
+      const cx = x0 + slot * i + slot / 2, h = (m.kg / puncak) * (bawah - atas);
+      if (h > 0.5) pdf.kotak(cx - bw / 2, bawah - h, bw, h, i === tertinggi ? KUNING : HIJAU, Math.min(5, h / 2));
+      pdf.teks(kg(m.kg), cx, bawah - h - 5, { size: 8, tebal: true, warna: i === tertinggi ? "#8A5A00" : HIJAU, rata: "tengah" });
+      pdf.teks(m.label, cx, bawah + 13, { size: 8, tebal: true, warna: TEKS, rata: "tengah" });
+      pdf.teks(m.rentang, cx, bawah + 24, { size: 7, warna: ABU, rata: "tengah" });
+    });
+    return bawah + 32;
+  }
+  function donat(pdf, lap, x, y) {
+    const cx = x + 66, cy = y + 70, r1 = 62, r0 = 38;
+    let a = 0;
+    if (!lap.perJenis.length) pdf.irisan(cx, cy, r0, r1, 0, Math.PI * 2, "#E3ECDD");
+    lap.perJenis.forEach((j) => {
+      const b = a + j.porsi * Math.PI * 2;
+      pdf.irisan(cx, cy, r0, r1, a, Math.max(a + 0.001, b - (lap.perJenis.length > 1 ? 0.025 : 0)), j.warna);
+      a = b;
+    });
+    pdf.teks(kg(lap.ringkas.totalKg), cx, cy + 2, { size: 11, tebal: true, warna: HIJAU, rata: "tengah" });
+    pdf.teks("total", cx, cy + 13, { size: 7.5, warna: ABU, rata: "tengah" });
+    let ly = y + 22;
+    lap.perJenis.slice(0, 6).forEach((j) => {
+      pdf.kotak(x + 146, ly - 7.5, 9, 9, j.warna, 2);
+      pdf.teks(j.nama, x + 160, ly, { size: 8.5, tebal: true, maks: 52 });
+      pdf.teks(persen(j.porsi), x + 248, ly, { size: 8.5, tebal: true, warna: HIJAU, rata: "kanan" });
+      pdf.teks(kg(j.kg) + " · " + rupiah(j.nilai), x + 160, ly + 10, { size: 7, warna: ABU, maks: 90 });
+      ly += 25;
+    });
+  }
+  function batangKelas(pdf, lap, x, y, w) {
+    const data = lap.perKelas.slice(0, 6), maks = Math.max(...data.map((k) => k.kg), 0.001);
+    let by = y + 14;
+    data.forEach((k, i) => {
+      pdf.teks(k.nama, x, by + 8, { size: 8.5, tebal: true, maks: 46 });
+      const lb = w - 50 - 56, bw = Math.max(3, (k.kg / maks) * lb);
+      pdf.kotak(x + 50, by, lb, 11, "#EEF3EA", 5.5);
+      pdf.kotak(x + 50, by, bw, 11, i === 0 ? KUNING : HIJAU_MUDA, 5.5);
+      pdf.teks(kg(k.kg), x + w, by + 8.5, { size: 8.5, tebal: true, warna: HIJAU, rata: "kanan" });
+      pdf.teks(`${k.siswa} siswa · ${k.setoran} setoran`, x + 50, by + 20, { size: 6.8, warna: ABU });
+      by += 25;
+    });
+    if (!data.length) pdf.teks("Belum ada data.", x, by + 8, { size: 8.5, warna: ABU });
+  }
+
+  function pdfLaporan(lap) {
+    const pdf = new Pdf(`Laporan Bank Sampah ${lap.sekolah} ${lap.periode}`);
+    const r = lap.ringkas;
+    pdf.baru();
+    kop(pdf, "LAPORAN BANK SAMPAH DIGITAL", lap.sekolah, `Program ${lap.program} · Periode ${lap.periode}`,
+      `Dibuat ${tglJam(lap.dibuat)} · ${r.jumlahSiswa} siswa terdaftar`);
+
+    const kw = (LK - 3 * 10) / 4, ky = 150;
+    kartu(pdf, M, ky, kw, 68, "Total sampah anorganik", kg(r.totalKg), `rata-rata ${kg(r.rataSetor, 2)} per setoran`, true);
+    kartu(pdf, M + (kw + 10), ky, kw, 68, "Jumlah setoran", r.jumlahSetor.toLocaleString("id-ID") + " kali", `oleh ${r.siswaTerlibat} siswa`);
+    kartu(pdf, M + 2 * (kw + 10), ky, kw, 68, "Nilai tabungan tercipta", rupiah(r.totalNilai), "masuk ke saldo siswa");
+    kartu(pdf, M + 3 * (kw + 10), ky, kw, 68, "Penarikan saldo", rupiah(r.totalTarik), `${r.jumlahTarik} kali penarikan`);
+
+    // sorotan
+    let sy = ky + 84;
+    const barisSorot = [];
+    lap.sorotan.forEach((s) => bungkus(s, LK - 44, 8.8).forEach((b, i) => barisSorot.push({ b, awal: i === 0 })));
+    const hs = 30 + barisSorot.length * 12.5;
+    pdf.kotak(M, sy, LK, hs, "#FFF6E3", 8);
+    pdf.teks("Sorotan periode ini", M + 14, sy + 18, { size: 9.5, tebal: true, warna: "#6B4400" });
+    let ty = sy + 33;
+    barisSorot.forEach((x) => {
+      if (x.awal) pdf.lingkaran(M + 19, ty - 3, 2.4, KUNING);
+      pdf.teks(x.b, M + 28, ty, { size: 8.8, warna: TEKS });
+      ty += 12.5;
+    });
+
+    let y = sy + hs + 24;
+    y = judulBagian(pdf, y, "Sampah terkumpul per minggu", "Berat dalam kilogram. Batang kuning menandai minggu tersibuk.");
+    y = grafikMingguan(pdf, lap, y + 8) + 18;
+
+    const kolomKiri = M, kolomKanan = M + 282;
+    judulBagian(pdf, y, "Komposisi jenis sampah");
+    pdf.teks("Kelas paling aktif", kolomKanan, y, { size: 12.5, tebal: true });
+    donat(pdf, lap, kolomKiri, y + 12);
+    batangKelas(pdf, lap, kolomKanan, y + 8, LK - 282);
+
+    // halaman berikutnya: tabel
+    const st = { y: 0, kopKecil: `Laporan Bank Sampah · ${lap.sekolah} · ${lap.periode}` };
+    pdf.baru(); kopKecil(pdf, st.kopKecil); st.y = 62;
+    st.y = judulBagian(pdf, st.y, "Penabung teratas", "Diurutkan dari berat sampah terbanyak pada periode ini.") + 4;
+    tabel(pdf, st, [
+      { judul: "#", lebar: 26, ambil: (_, i) => String(i + 1), tebal: true },
+      { judul: "Nama", lebar: 190, ambil: (s) => s.nama, tebal: true },
+      { judul: "Kelas", lebar: 70, ambil: (s) => s.kelas },
+      { judul: "Setoran", lebar: 65, ambil: (s) => s.setoran + "x", rata: "kanan" },
+      { judul: "Berat", lebar: 80, ambil: (s) => kg(s.kg, 2), rata: "kanan" },
+      { judul: "Nilai", lebar: LK - 431, ambil: (s) => rupiah(s.nilai), rata: "kanan", warna: () => HIJAU }
+    ], lap.perSiswa.slice(0, 10));
+
+    st.y = judulBagian(pdf, st.y, "Rincian setoran", `${r.jumlahSetor} setoran pada ${lap.periode}.`) + 4;
+    tabel(pdf, st, [
+      { judul: "No", lebar: 30, ambil: (_, i) => String(i + 1) },
+      { judul: "Tanggal", lebar: 96, ambil: (s) => tglJam(s.waktu) },
+      { judul: "Nama", lebar: 140, ambil: (s) => s.nama, tebal: true },
+      { judul: "Kelas", lebar: 52, ambil: (s) => s.kelas },
+      { judul: "Jenis", lebar: 60, ambil: (s) => s.jenis },
+      { judul: "Berat", lebar: 62, ambil: (s) => kg(s.berat_kg, 2), rata: "kanan" },
+      { judul: "Nilai", lebar: LK - 440, ambil: (s) => rupiah(s.nilai), rata: "kanan" }
+    ], lap.setoran, { total: ["", "", "Total", "", "", kg(r.totalKg, 2), rupiah(r.totalNilai)], lanjut: "Rincian setoran (lanjutan)" });
+
+    if (lap.penarikan.length) {
+      st.y = judulBagian(pdf, st.y, "Rincian penarikan saldo", `${r.jumlahTarik} penarikan pada ${lap.periode}.`) + 4;
+      tabel(pdf, st, [
+        { judul: "No", lebar: 30, ambil: (_, i) => String(i + 1) },
+        { judul: "Tanggal", lebar: 96, ambil: (s) => tglJam(s.waktu) },
+        { judul: "Nama", lebar: 150, ambil: (s) => s.nama, tebal: true },
+        { judul: "Kelas", lebar: 52, ambil: (s) => s.kelas },
+        { judul: "Keterangan", lebar: 110, ambil: (s) => s.keterangan || "-" },
+        { judul: "Jumlah", lebar: LK - 438, ambil: (s) => rupiah(s.nilai), rata: "kanan", warna: () => "#B3261E" }
+      ], lap.penarikan, { total: ["", "", "Total", "", "", rupiah(r.totalTarik)], lanjut: "Rincian penarikan (lanjutan)" });
+    }
+
+    st.y = judulBagian(pdf, st.y, "Saldo seluruh siswa", `Posisi saldo saat laporan dibuat (${tglPendek(lap.dibuat)}).`) + 4;
+    tabel(pdf, st, [
+      { judul: "No", lebar: 30, ambil: (_, i) => String(i + 1) },
+      { judul: "Nama", lebar: 150, ambil: (s) => s.nama, tebal: true },
+      { judul: "Kelas", lebar: 52, ambil: (s) => s.kelas },
+      { judul: "Total sampah", lebar: 76, ambil: (s) => kg(s.total_kg, 2), rata: "kanan" },
+      { judul: "Total setoran", lebar: 76, ambil: (s) => rupiah(s.total_nilai), rata: "kanan" },
+      { judul: "Ditarik", lebar: 66, ambil: (s) => rupiah(s.total_tarik), rata: "kanan" },
+      { judul: "Saldo", lebar: LK - 450, ambil: (s) => rupiah(s.saldo), rata: "kanan", warna: () => HIJAU }
+    ], lap.saldo, { total: ["", "Total", "", kg(lap.saldo.reduce((a, s) => a + s.total_kg, 0), 2),
+      rupiah(lap.saldo.reduce((a, s) => a + s.total_nilai, 0)), rupiah(lap.saldo.reduce((a, s) => a + s.total_tarik, 0)), rupiah(r.saldoBeredar)],
+      lanjut: "Saldo seluruh siswa (lanjutan)" });
+
+    // tanda tangan
+    if (st.y + 90 > A4H - 50) { pdf.baru(); kopKecil(pdf, st.kopKecil); st.y = 70; }
+    const tx = A4W - M - 170;
+    pdf.teks(`${tglPendek(lap.dibuat)}`, tx, st.y + 4, { size: 9 });
+    pdf.teks("Guru Pendamping Bank Sampah", tx, st.y + 18, { size: 9 });
+    pdf.garis(tx, st.y + 72, tx + 170, st.y + 72, "#9DB8A7", 0.8);
+    pdf.teks("Nama dan tanda tangan", tx, st.y + 84, { size: 7.5, warna: ABU });
+
+    kakiHalaman(pdf, `Bank Sampah Digital · ${lap.sekolah} · Laporan ${lap.periode}`);
+    return pdf.hasil();
+  }
+
+  // Buku tabungan untuk satu siswa
+  function pdfBukuTabungan(o) {
+    const { siswa, riwayat, level, cfg } = o;
+    const sekolah = cfg.NAMA_SEKOLAH || "Sekolah";
+    const pdf = new Pdf(`Buku Tabungan Sampah ${siswa.nama}`);
+    pdf.baru();
+    kop(pdf, "BUKU TABUNGAN SAMPAH", siswa.nama, `Kelas ${siswa.kelas} · NIS ${siswa.nis} · ${sekolah}`, `Dicetak ${tglJam(new Date())} · Program ${cfg.NAMA_PROGRAM || "Tabungan Hijau"}`);
+    const kw = (LK - 3 * 10) / 4, ky = 150;
+    kartu(pdf, M, ky, kw, 68, "Saldo saat ini", rupiah(siswa.saldo), "siap ditarik lewat admin", true);
+    kartu(pdf, M + (kw + 10), ky, kw, 68, "Sampah disetor", kg(siswa.total_kg, 2), `${riwayat.filter((r) => r.tipe === "setor").length} kali setor`);
+    kartu(pdf, M + 2 * (kw + 10), ky, kw, 68, "Total tabungan", rupiah(siswa.total_nilai), "dari semua setoran");
+    kartu(pdf, M + 3 * (kw + 10), ky, kw, 68, "Sudah ditarik", rupiah(siswa.total_tarik), `${riwayat.filter((r) => r.tipe === "tarik").length} kali tarik`);
+
+    let y = 246;
+    pdf.kotak(M, y, LK, 54, PUCAT, 8);
+    pdf.teks("Level penabung", M + 14, y + 18, { size: 8.5, warna: ABU });
+    pdf.teks(level.nama, M + 14, y + 38, { size: 15, tebal: true, warna: HIJAU });
+    const bx = M + 170, bw = LK - 184;
+    pdf.kotak(bx, y + 24, bw, 10, "#FFFFFF", 5);
+    pdf.kotak(bx, y + 24, Math.max(10, bw * level.progres), 10, KUNING, 5);
+    pdf.teks(level.berikut ? `${kg(level.kurang, 1)} lagi menuju ${level.berikut}` : "Level tertinggi tercapai!", bx, y + 48, { size: 8, warna: ABU });
+
+    const st = { y: y + 80, kopKecil: `Buku Tabungan Sampah · ${siswa.nama} · ${sekolah}` };
+    st.y = judulBagian(pdf, st.y, "Riwayat transaksi", "Setoran menambah saldo, penarikan mengurangi saldo.") + 4;
+    let berjalan = 0;
+    const urut = riwayat.slice().sort((a, b) => new Date(a.waktu) - new Date(b.waktu)).map((r) => {
+      berjalan += r.tipe === "tarik" ? -r.nilai : r.nilai; return { ...r, saldoBerjalan: berjalan };
+    }).reverse();
+    tabel(pdf, st, [
+      { judul: "Tanggal", lebar: 100, ambil: (r) => tglJam(r.waktu) },
+      { judul: "Transaksi", lebar: 150, ambil: (r) => r.tipe === "tarik" ? "Penarikan" + (r.keterangan ? " · " + r.keterangan : "") : "Setor " + r.jenis, tebal: true },
+      { judul: "Berat", lebar: 70, ambil: (r) => r.tipe === "tarik" ? "-" : kg(r.berat_kg, 2), rata: "kanan" },
+      { judul: "Masuk / Keluar", lebar: 100, ambil: (r) => (r.tipe === "tarik" ? "− " : "+ ") + rupiah(r.nilai), rata: "kanan", warna: (r) => r.tipe === "tarik" ? "#B3261E" : HIJAU },
+      { judul: "Saldo", lebar: LK - 420, ambil: (r) => rupiah(r.saldoBerjalan), rata: "kanan", tebal: true }
+    ], urut, { lanjut: "Riwayat transaksi (lanjutan)" });
+    kakiHalaman(pdf, `Bank Sampah Digital · ${sekolah}`);
+    return pdf.hasil();
+  }
+
+  // ============================================================ ZIP & XLSX mini
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(berkas) {
+    const enc = new TextEncoder(), bagian = [], pusat = []; let offset = 0;
+    berkas.forEach(({ nama, isi }) => {
+      const n = enc.encode(nama), d = typeof isi === "string" ? enc.encode(isi) : isi, c = crc32(d);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, 0, true); h.setUint16(12, 33, true); h.setUint32(14, c, true); h.setUint32(18, d.length, true);
+      h.setUint32(22, d.length, true); h.setUint16(26, n.length, true); h.setUint16(28, 0, true);
+      bagian.push(new Uint8Array(h.buffer), n, d);
+      const p = new DataView(new ArrayBuffer(46));
+      p.setUint32(0, 0x02014b50, true); p.setUint16(4, 20, true); p.setUint16(6, 20, true); p.setUint16(8, 0x0800, true);
+      p.setUint16(10, 0, true); p.setUint16(12, 0, true); p.setUint16(14, 33, true); p.setUint32(16, c, true);
+      p.setUint32(20, d.length, true); p.setUint32(24, d.length, true); p.setUint16(28, n.length, true);
+      p.setUint32(42, offset, true);
+      pusat.push(new Uint8Array(p.buffer), n);
+      offset += 30 + n.length + d.length;
+    });
+    const ukuranPusat = pusat.reduce((a, x) => a + x.length, 0);
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, berkas.length, true); e.setUint16(10, berkas.length, true);
+    e.setUint32(12, ukuranPusat, true); e.setUint32(16, offset, true);
+    return new Blob([...bagian, ...pusat, new Uint8Array(e.buffer)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  const xml = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]))
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+  const kolomHuruf = (c) => { let s = ""; c++; while (c) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
+  const ref = (r, c) => kolomHuruf(c) + (r + 1);
+  const serialExcel = (d) => { d = new Date(d); return (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()) - Date.UTC(1899, 11, 30)) / 864e5; };
+
+  function Gaya() {
+    this.font = ['<font><sz val="10.5"/><color rgb="FF16241C"/><name val="Calibri"/><family val="2"/></font>'];
+    this.fill = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'];
+    this.border = ['<border><left/><right/><top/><bottom/><diagonal/></border>'];
+    this.fmt = []; this.xf = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>']; this.cache = {};
+  }
+  Gaya.prototype.id = function (o) {
+    o = o || {};
+    const kunci = JSON.stringify(o);
+    if (this.cache[kunci] !== undefined) return this.cache[kunci];
+    const masuk = (arr, s) => { let i = arr.indexOf(s); if (i < 0) { arr.push(s); i = arr.length - 1; } return i; };
+    const hex = (h) => "FF" + h.replace("#", "").toUpperCase();
+    const fontId = masuk(this.font, `<font>${o.b ? "<b/>" : ""}${o.i ? "<i/>" : ""}<sz val="${o.sz || 10.5}"/><color rgb="${hex(o.warna || TEKS)}"/><name val="Calibri"/><family val="2"/></font>`);
+    const fillId = o.bg ? masuk(this.fill, `<fill><patternFill patternType="solid"><fgColor rgb="${hex(o.bg)}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
+    const g = o.garis ? `<left style="thin"><color rgb="${hex(GARIS)}"/></left><right style="thin"><color rgb="${hex(GARIS)}"/></right><top style="thin"><color rgb="${hex(GARIS)}"/></top><bottom style="thin"><color rgb="${hex(GARIS)}"/></bottom>` : "<left/><right/><top/><bottom/>";
+    const borderId = masuk(this.border, `<border>${g}<diagonal/></border>`);
+    let fmtId = 0;
+    if (o.fmt) { let i = this.fmt.indexOf(o.fmt); if (i < 0) { this.fmt.push(o.fmt); i = this.fmt.length - 1; } fmtId = 164 + i; }
+    const rata = o.rata || o.wrap || o.tengahV ? `<alignment${o.rata ? ` horizontal="${o.rata}"` : ""} vertical="center"${o.wrap ? ' wrapText="1"' : ""}/>` : "";
+    this.xf.push(`<xf numFmtId="${fmtId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${rata ? ' applyAlignment="1">' + rata + "</xf>" : "/>"}`);
+    return (this.cache[kunci] = this.xf.length - 1);
+  };
+  Gaya.prototype.xml = function () {
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      (this.fmt.length ? `<numFmts count="${this.fmt.length}">${this.fmt.map((f2, i) => `<numFmt numFmtId="${164 + i}" formatCode="${xml(f2)}"/>`).join("")}</numFmts>` : "") +
+      `<fonts count="${this.font.length}">${this.font.join("")}</fonts><fills count="${this.fill.length}">${this.fill.join("")}</fills>` +
+      `<borders count="${this.border.length}">${this.border.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+      `<cellXfs count="${this.xf.length}">${this.xf.join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  };
+
+  function Lembar(nama) { this.nama = nama; this.sel = {}; this.tinggi = {}; this.lebar = []; this.gabung = []; this.cf = []; this.beku = 0; this.filter = null; }
+  Lembar.prototype.isi = function (r, c, v, s) { this.sel[r] = this.sel[r] || {}; this.sel[r][c] = { v, s }; };
+  Lembar.prototype.xml = function () {
+    const barisXml = Object.keys(this.sel).map(Number).sort((a, b) => a - b).map((r) => {
+      const sel = Object.keys(this.sel[r]).map(Number).sort((a, b) => a - b).map((c) => {
+        const { v, s } = this.sel[r][c], at = ` r="${ref(r, c)}"${s ? ` s="${s}"` : ""}`;
+        if (v == null || v === "") return `<c${at}/>`;
+        if (typeof v === "object" && v.f) return `<c${at}><f>${xml(v.f)}</f>${v.v != null ? `<v>${v.v}</v>` : ""}</c>`;
+        if (v instanceof Date) return `<c${at}><v>${serialExcel(v)}</v></c>`;
+        if (typeof v === "number") return `<c${at}><v>${isFinite(v) ? v : 0}</v></c>`;
+        return `<c${at} t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
+      }).join("");
+      const ht = this.tinggi[r] ? ` ht="${this.tinggi[r]}" customHeight="1"` : "";
+      return `<row r="${r + 1}"${ht}>${sel}</row>`;
+    }).join("");
+    const pane = this.beku ? `<pane ySplit="${this.beku}" topLeftCell="A${this.beku + 1}" activePane="bottomLeft" state="frozen"/>` : "";
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+      `<sheetPr><tabColor rgb="FF1F6B4A"/><pageSetUpPr fitToPage="1"/></sheetPr>` +
+      `<sheetViews><sheetView workbookViewId="0" showGridLines="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="16"/>` +
+      (this.lebar.length ? `<cols>${this.lebar.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` : "") +
+      `<sheetData>${barisXml}</sheetData>` +
+      (this.filter ? `<autoFilter ref="${this.filter}"/>` : "") +
+      (this.gabung.length ? `<mergeCells count="${this.gabung.length}">${this.gabung.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "") +
+      this.cf.map((c, i) => `<conditionalFormatting sqref="${c.ref}"><cfRule type="dataBar" priority="${i + 1}"><dataBar><cfvo type="num" val="0"/><cfvo type="max"/><color rgb="FF${c.warna.replace("#", "")}"/></dataBar></cfRule></conditionalFormatting>`).join("") +
+      `<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  };
+  function bukuKerja(lembar, gaya) {
+    const berkas = [
+      { nama: "[Content_Types].xml", isi: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${lembar.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>` },
+      { nama: "_rels/.rels", isi: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+      { nama: "xl/workbook.xml", isi: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${lembar.map((l, i) => `<sheet name="${xml(l.nama)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><definedNames>${lembar.map((l, i) => l.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xml(l.nama)}'!${l.filter.replace(/([A-Z]+)(\d+)/g, "$$$1$$$2")}</definedName>` : "").join("")}</definedNames><calcPr calcId="0" fullCalcOnLoad="1"/></workbook>` },
+      { nama: "xl/_rels/workbook.xml.rels", isi: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${lembar.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${lembar.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+      { nama: "xl/styles.xml", isi: gaya.xml() }
+    ].concat(lembar.map((l, i) => ({ nama: `xl/worksheets/sheet${i + 1}.xml`, isi: l.xml() })));
+    return zip(berkas);
+  }
+
+  function excelLaporan(lap) {
+    const g = new Gaya(), r = lap.ringkas;
+    const S = {
+      judul: g.id({ b: 1, sz: 18, warna: "#FFFFFF", bg: HIJAU, tengahV: 1 }),
+      sekolah: g.id({ b: 1, sz: 12.5, warna: "#FFFFFF", bg: HIJAU, tengahV: 1 }),
+      info: g.id({ sz: 10, warna: "#E3F1E8", bg: HIJAU, tengahV: 1 }),
+      pita: g.id({ bg: KUNING }),
+      bagian: g.id({ b: 1, sz: 13, warna: HIJAU }),
+      ket: g.id({ i: 1, sz: 9.5, warna: ABU }),
+      kepala: g.id({ b: 1, warna: "#FFFFFF", bg: HIJAU_TUA, garis: 1, rata: "center", tengahV: 1, wrap: 1 }),
+      kpiLabel: g.id({ sz: 10, warna: ABU, bg: PUCAT, garis: 1, tengahV: 1 }),
+      kpiKg: g.id({ b: 1, sz: 14, warna: HIJAU, bg: PUCAT, garis: 1, fmt: '#,##0.0 "kg"', tengahV: 1 }),
+      kpiRp: g.id({ b: 1, sz: 14, warna: HIJAU, bg: PUCAT, garis: 1, fmt: '"Rp "#,##0', tengahV: 1 }),
+      kpiAngka: g.id({ b: 1, sz: 14, warna: HIJAU, bg: PUCAT, garis: 1, fmt: "#,##0", tengahV: 1 }),
+      sorot: g.id({ sz: 10.5, bg: "#FFF6E3", wrap: 1, tengahV: 1 }),
+      sorotJudul: g.id({ b: 1, sz: 11, warna: "#6B4400", bg: "#FFF6E3" })
+    };
+    const sel = (z, tipe, tebal) => g.id({ garis: 1, bg: z ? "#F4F8F1" : undefined, b: tebal ? 1 : undefined, tengahV: 1,
+      fmt: { kg: '#,##0.00 "kg"', rp: '"Rp "#,##0', pct: "0.0%", int: "#,##0", tgl: "dd mmm yyyy hh:mm" }[tipe],
+      rata: tipe === "tengah" ? "center" : undefined, warna: tipe === "rp" && tebal ? HIJAU : undefined });
+    const tot = (tipe) => g.id({ b: 1, garis: 1, bg: PUCAT, warna: HIJAU, tengahV: 1, fmt: { kg: '#,##0.00 "kg"', rp: '"Rp "#,##0', int: "#,##0", pct: "0.0%" }[tipe] });
+
+    function kopLembar(l, kolom, judul) {
+      const akhir = kolomHuruf(kolom - 1);
+      l.isi(0, 0, judul, S.judul); l.tinggi[0] = 34;
+      l.isi(1, 0, lap.sekolah, S.sekolah); l.tinggi[1] = 22;
+      l.isi(2, 0, `Program ${lap.program} · Periode ${lap.periode} · Dibuat ${tglJam(lap.dibuat)}`, S.info); l.tinggi[2] = 20;
+      for (let c = 1; c < kolom; c++) { l.isi(0, c, "", S.judul); l.isi(1, c, "", S.sekolah); l.isi(2, c, "", S.info); }
+      for (let c = 0; c < kolom; c++) l.isi(3, c, "", S.pita);
+      l.tinggi[3] = 5;
+      l.gabung.push(`A1:${akhir}1`, `A2:${akhir}2`, `A3:${akhir}3`);
+    }
+    function tabelX(l, baris0, kepala, data, tipe, total) {
+      kepala.forEach((k, c) => l.isi(baris0, c, k, S.kepala));
+      l.tinggi[baris0] = 22;
+      data.forEach((d, i) => d.forEach((v, c) => l.isi(baris0 + 1 + i, c, v, sel(i % 2 === 1, tipe[c], tipe[c] === "tebal"))));
+      let akhir = baris0 + data.length;
+      if (total) {
+        akhir++;
+        total.forEach((t, c) => {
+          let v = t;
+          if (t === "SUM" && data.length) v = { f: `SUM(${ref(baris0 + 1, c)}:${ref(baris0 + data.length, c)})`, v: data.reduce((a, d) => a + (Number(d[c]) || 0), 0) };
+          else if (t === "SUM") v = 0;
+          l.isi(akhir, c, v, tot(tipe[c]));
+        });
+      }
+      return akhir;
+    }
+
+    // ---- Ringkasan
+    const R = new Lembar("Ringkasan");
+    R.lebar = [26, 17, 17, 15, 15, 15];
+    kopLembar(R, 6, "LAPORAN BANK SAMPAH DIGITAL");
+    let b = 5;
+    R.isi(b, 0, "Ringkasan", S.bagian); b++;
+    const kpi = [["Total sampah anorganik", r.totalKg, S.kpiKg], ["Jumlah setoran", r.jumlahSetor, S.kpiAngka], ["Siswa terlibat", r.siswaTerlibat, S.kpiAngka],
+      ["Nilai tabungan tercipta", r.totalNilai, S.kpiRp], ["Penarikan saldo", r.totalTarik, S.kpiRp], ["Total saldo seluruh siswa", r.saldoBeredar, S.kpiRp]];
+    kpi.forEach((k) => {
+      R.isi(b, 0, k[0], S.kpiLabel); R.isi(b, 1, k[1], k[2]); R.isi(b, 2, "", k[2]);
+      R.gabung.push(`B${b + 1}:C${b + 1}`);
+      R.tinggi[b] = 24; b++;
+    });
+    b++;
+    R.isi(b, 0, "Sorotan periode ini", S.sorotJudul); for (let c = 1; c < 6; c++) R.isi(b, c, "", S.sorotJudul);
+    R.gabung.push(`A${b + 1}:F${b + 1}`); b++;
+    lap.sorotan.forEach((s) => {
+      R.isi(b, 0, "•  " + s, S.sorot); for (let c = 1; c < 6; c++) R.isi(b, c, "", S.sorot);
+      R.gabung.push(`A${b + 1}:F${b + 1}`); R.tinggi[b] = 30; b++;
+    });
+    b++;
+    R.isi(b, 0, "Komposisi jenis sampah", S.bagian); b++;
+    R.isi(b, 0, "Kolom Porsi memakai batang data sebagai diagram.", S.ket); b++;
+    const j0 = b;
+    b = tabelX(R, b, ["Jenis sampah", "Berat", "Nilai", "Setoran", "Porsi"],
+      lap.perJenis.map((j) => [j.nama, j.kg, j.nilai, j.setoran, j.porsi]), ["tebal", "kg", "rp", "int", "pct"], ["Total", "SUM", "SUM", "SUM", "SUM"]);
+    if (lap.perJenis.length) R.cf.push({ ref: `E${j0 + 2}:E${j0 + 1 + lap.perJenis.length}`, warna: HIJAU_MUDA });
+    b += 2;
+    R.isi(b, 0, "Kelas paling aktif", S.bagian); b++;
+    const k0 = b;
+    b = tabelX(R, b, ["Kelas", "Berat", "Nilai", "Siswa", "Setoran", "Porsi"],
+      lap.perKelas.map((k) => [k.nama, k.kg, k.nilai, k.siswa, k.setoran, k.porsi]), ["tebal", "kg", "rp", "int", "int", "pct"], ["Total", "SUM", "SUM", "SUM", "SUM", "SUM"]);
+    if (lap.perKelas.length) R.cf.push({ ref: `F${k0 + 2}:F${k0 + 1 + lap.perKelas.length}`, warna: KUNING });
+    b += 2;
+    R.isi(b, 0, "Per minggu", S.bagian); b++;
+    const m0 = b;
+    b = tabelX(R, b, ["Minggu", "Tanggal", "Berat", "Nilai", "Setoran"],
+      lap.mingguan.map((m) => [m.label, m.rentang, m.kg, m.nilai, m.setoran]), ["tebal", "teks", "kg", "rp", "int"], ["Total", "", "SUM", "SUM", "SUM"]);
+    R.cf.push({ ref: `C${m0 + 2}:C${m0 + 1 + lap.mingguan.length}`, warna: HIJAU_MUDA });
+    b += 2;
+    R.isi(b, 0, "Penabung teratas", S.bagian); b++;
+    tabelX(R, b, ["Nama", "Kelas", "Berat", "Nilai", "Setoran"],
+      lap.perSiswa.slice(0, 10).map((s) => [s.nama, s.kelas, s.kg, s.nilai, s.setoran]), ["tebal", "teks", "kg", "rp", "int"]);
+
+    // ---- Setoran
+    const T = new Lembar("Setoran");
+    T.lebar = [6, 19, 26, 10, 12, 13, 15];
+    kopLembar(T, 7, "RINCIAN SETORAN SAMPAH");
+    T.beku = 5;
+    tabelX(T, 4, ["No", "Tanggal", "Nama", "Kelas", "Jenis", "Berat", "Nilai"],
+      lap.setoran.map((s, i) => [i + 1, new Date(s.waktu), s.nama, s.kelas, s.jenis, s.berat_kg, s.nilai]),
+      ["int", "tgl", "tebal", "teks", "teks", "kg", "rp"], ["", "", "Total", "", "", "SUM", "SUM"]);
+    T.filter = `A5:G${5 + lap.setoran.length}`;
+
+    // ---- Penarikan
+    const P = new Lembar("Penarikan");
+    P.lebar = [6, 19, 26, 10, 26, 15];
+    kopLembar(P, 6, "RINCIAN PENARIKAN SALDO");
+    P.beku = 5;
+    tabelX(P, 4, ["No", "Tanggal", "Nama", "Kelas", "Keterangan", "Jumlah"],
+      lap.penarikan.map((s, i) => [i + 1, new Date(s.waktu), s.nama, s.kelas, s.keterangan || "-", s.nilai]),
+      ["int", "tgl", "tebal", "teks", "teks", "rp"], ["", "", "Total", "", "", "SUM"]);
+
+    // ---- Saldo
+    const D = new Lembar("Saldo Siswa");
+    D.lebar = [6, 26, 10, 12, 14, 16, 15, 16];
+    kopLembar(D, 8, "SALDO SELURUH SISWA");
+    D.beku = 5;
+    tabelX(D, 4, ["No", "Nama", "Kelas", "NIS", "Total sampah", "Total setoran", "Ditarik", "Saldo"],
+      lap.saldo.map((s, i) => [i + 1, s.nama, s.kelas, s.nis || "", s.total_kg, s.total_nilai, s.total_tarik, s.saldo]),
+      ["int", "tebal", "teks", "teks", "kg", "rp", "rp", "rp"], ["", "Total", "", "", "SUM", "SUM", "SUM", "SUM"]);
+    D.filter = `A5:H${5 + lap.saldo.length}`;
+    if (lap.saldo.length) D.cf.push({ ref: `H6:H${5 + lap.saldo.length}`, warna: HIJAU_MUDA });
+
+    return bukuKerja([R, T, P, D], g);
+  }
+
+  // ============================================================ CSV
+  function csvLaporan(lap) {
+    const r = lap.ringkas;
+    const sel = (v) => { const s = String(v == null ? "" : v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const angka = (n, d) => (Number(n) || 0).toFixed(d == null ? 0 : d).replace(".", ",");
+    const b = [];
+    const garis = "==================================================";
+    b.push([garis], ["LAPORAN BANK SAMPAH DIGITAL"], [lap.sekolah], [`Program ${lap.program}`], ["Periode", lap.periode], ["Dibuat", tglJam(lap.dibuat)], [garis], []);
+    b.push(["RINGKASAN"], ["Indikator", "Nilai", "Satuan"],
+      ["Total sampah anorganik", angka(r.totalKg, 2), "kg"], ["Jumlah setoran", r.jumlahSetor, "kali"], ["Siswa terlibat", r.siswaTerlibat, "siswa"],
+      ["Rata-rata per setoran", angka(r.rataSetor, 2), "kg"], ["Nilai tabungan tercipta", r.totalNilai, "Rp"], ["Penarikan saldo", r.totalTarik, "Rp"],
+      ["Total saldo seluruh siswa", r.saldoBeredar, "Rp"], []);
+    b.push(["SOROTAN"]); lap.sorotan.forEach((s) => b.push(["- " + s])); b.push([]);
+    const bar = (p) => "█".repeat(Math.round(p * 20)) || "▏";
+    b.push(["KOMPOSISI JENIS SAMPAH"], ["Jenis", "Berat (kg)", "Nilai (Rp)", "Porsi", "Diagram"]);
+    lap.perJenis.forEach((j) => b.push([j.nama, angka(j.kg, 2), j.nilai, angka(j.porsi * 100, 1) + "%", bar(j.porsi)])); b.push([]);
+    b.push(["KELAS PALING AKTIF"], ["Peringkat", "Kelas", "Berat (kg)", "Siswa", "Diagram"]);
+    lap.perKelas.forEach((k, i) => b.push([i + 1, k.nama, angka(k.kg, 2), k.siswa, bar(k.porsi)])); b.push([]);
+    b.push(["PER MINGGU"], ["Minggu", "Tanggal", "Berat (kg)", "Setoran", "Diagram"]);
+    const maks = Math.max(...lap.mingguan.map((m) => m.kg), 0.001);
+    lap.mingguan.forEach((m) => b.push([m.label, m.rentang, angka(m.kg, 2), m.setoran, bar(m.kg / maks)])); b.push([]);
+    b.push(["RINCIAN SETORAN"], ["No", "Tanggal", "Nama", "Kelas", "Jenis", "Berat (kg)", "Nilai (Rp)"]);
+    lap.setoran.forEach((s, i) => b.push([i + 1, tglJam(s.waktu), s.nama, s.kelas, s.jenis, angka(s.berat_kg, 2), s.nilai]));
+    b.push(["", "", "TOTAL", "", "", angka(r.totalKg, 2), r.totalNilai], []);
+    b.push(["RINCIAN PENARIKAN"], ["No", "Tanggal", "Nama", "Kelas", "Keterangan", "Jumlah (Rp)"]);
+    lap.penarikan.forEach((s, i) => b.push([i + 1, tglJam(s.waktu), s.nama, s.kelas, s.keterangan || "-", s.nilai]));
+    b.push(["", "", "TOTAL", "", "", r.totalTarik], []);
+    b.push(["SALDO SELURUH SISWA"], ["No", "Nama", "Kelas", "NIS", "Total sampah (kg)", "Total setoran (Rp)", "Ditarik (Rp)", "Saldo (Rp)"]);
+    lap.saldo.forEach((s, i) => b.push([i + 1, s.nama, s.kelas, s.nis || "", angka(s.total_kg, 2), s.total_nilai, s.total_tarik, s.saldo]));
+    b.push([], [garis], ["Dibuat otomatis oleh aplikasi Bank Sampah Digital"]);
+    return new Blob(["﻿" + b.map((x) => x.map(sel).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  }
+
+  function unduh(blob, nama) {
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = nama; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  window.Laporan = { susun, pdfLaporan, pdfBukuTabungan, excelLaporan, csvLaporan, unduh, WARNA_JENIS };
+})();

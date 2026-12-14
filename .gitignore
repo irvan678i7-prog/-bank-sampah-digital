@@ -1,0 +1,8 @@
+# Jangan pernah commit kunci rahasia
+.env
+.env.*
+supabase/.temp/
+supabase/.branches/
+node_modules/
+.DS_Store
+Thumbs.db

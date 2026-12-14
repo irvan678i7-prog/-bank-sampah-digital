@@ -1,0 +1,59 @@
+# =====================================================================
+# Ping otomatis agar proyek Supabase (paket gratis) tidak di-pause
+# karena tidak ada aktivitas. Berjalan setiap Senin dan Kamis.
+#
+# URL dan anon key dibaca dari web/config.js, jadi tidak perlu
+# mengatur secret apa pun. Anon key memang kunci publik; karena RLS,
+# permintaan ini hanya mendapat daftar kosong, tidak membuka data.
+#
+# Uji manual: GitHub > tab Actions > "Jaga Supabase tetap aktif"
+#             > Run workflow.
+# Kalau gagal, GitHub mengirim email ke pemilik repo.
+# =====================================================================
+name: Jaga Supabase tetap aktif
+
+on:
+  schedule:
+    - cron: "17 1 * * 1,4"   # Senin & Kamis, 08.17 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: web/config.js
+          sparse-checkout-cone-mode: false
+
+      - name: Ping database Supabase
+        run: |
+          ambil() { sed -nE "s/^[[:space:]]*$1:[[:space:]]*\"([^\"]*)\".*/\1/p" web/config.js | head -1; }
+          URL="$(ambil SUPABASE_URL)"
+          KEY="$(ambil SUPABASE_ANON_KEY)"
+          URL="${URL%/}"
+
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY di web/config.js masih kosong (mode demo). Ping dilewati."
+            exit 0
+          fi
+
+          for coba in 1 2 3; do
+            KODE=$(curl -s -o /tmp/hasil.txt -w "%{http_code}" --max-time 30 \
+              -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+              "$URL/rest/v1/jenis_sampah?select=id&limit=1") || KODE=000
+            echo "Percobaan $coba: HTTP $KODE"
+            if [ "$KODE" = "200" ]; then
+              echo "Supabase aktif."
+              exit 0
+            fi
+            sleep 20
+          done
+
+          echo "::error::Ping gagal (HTTP $KODE). Kalau proyek sudah di-pause, buka dashboard Supabase lalu klik Restore project."
+          head -c 500 /tmp/hasil.txt; echo
+          exit 1
