@@ -205,16 +205,26 @@
   function gambarNav(hal) {
     const nav = $("#nav"), m = menuUntuk(pengguna.peran);
     const aktif = ["pengguna", "naik-kelas", "cadangan"].includes(hal) ? "kelola" : ["peringkat", "kartu"].includes(hal) ? "beranda" : hal;
-    nav.style.gridTemplateColumns = `repeat(${m.length},minmax(0,1fr))`;
-    nav.innerHTML = m.map(([k, l]) => `<a href="#/${k}"${k === aktif ? ' aria-current="page"' : ""}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">${IKON[k]}</svg>${l}</a>`).join("");
+    nav.style.setProperty("--kolom-nav", String(m.length));
+    // Merek & akun hanya tampil di layar lebar (menu samping); di HP disembunyikan CSS.
+    nav.innerHTML = `<div class="nav-merek"><img src="icons/logo-sekolah.png" alt="" width="40" height="40">
+        <span><b>Bank Sampah</b><small>${utuh(CFG.NAMA_SEKOLAH || "")}</small></span></div>`
+      + m.map(([k, l]) => `<a href="#/${k}"${k === aktif ? ' aria-current="page"' : ""}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">${IKON[k]}</svg>${l}</a>`).join("")
+      + `<div class="nav-akun"><b>${esc(pengguna.nama)}</b><small>${esc(NAMA_PERAN[pengguna.peran] || "")}</small></div>`;
     nav.hidden = false;
+    document.body.classList.add("ada-nav");
   }
 
   // ------------------------------------------------------------ routing
   async function route() {
     const hash = location.hash.replace(/^#\/?/, "") || "beranda";
     const [hal, param] = hash.split("/");
+    // Kelas tata letak diatur di satu tempat supaya tidak "bocor" antarhalaman.
+    document.body.classList.remove("hal-masuk", "ada-nav");
+    view.dataset.hal = !pengguna || !pengguna.peran ? "masuk"
+      : pengguna.peran === "siswa" ? (hal === "peringkat" ? "peringkat" : "siswa") : (hal || "beranda");
+    if (param) view.dataset.sub = "1"; else delete view.dataset.sub;
     if (!pengguna) return halamanMasuk();
     if (!pengguna.peran) return halamanBelumTerdaftar();
     view.innerHTML = KERANGKA;
@@ -247,6 +257,7 @@
   const IKON_MATA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   function halamanMasuk() {
     $("#nav").hidden = true;
+    document.body.classList.add("hal-masuk");
     tampil(`<section class="sambut">
         <div class="sambut-daun" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <img src="icons/logo-sekolah.png" alt="Logo SMA Muhammadiyah Al-Ghifari" class="logo" width="84" height="84">
@@ -307,6 +318,7 @@
   }
   function halamanBelumTerdaftar() {
     $("#nav").hidden = true;
+    document.body.classList.add("hal-masuk");
     tampil(`<div class="login-wrap">${kepala("Akun belum aktif", "Belum terdaftar",
       "Akun " + pengguna.email + " bisa login, tapi belum didaftarkan di aplikasi. Hubungi admin bank sampah.")}
       <button class="btn btn-garis" id="keluar" type="button">Keluar</button></div>`);
@@ -361,6 +373,7 @@
     const [s, riwayat] = await Promise.all([api.saldoSatu(pengguna.siswa_id), api.riwayat(pengguna.siswa_id)]);
     if (!s) throw new Error("Data siswa tidak ditemukan. Hubungi admin bank sampah.");
     tampil(`${kepala(sapaan(), s.nama, "Kelas " + s.kelas + " · NIS " + s.nis)}
+      <div class="susun">
       <section class="hero" aria-label="Saldo">
         <div><div class="label">Saldo tabunganmu</div><div class="big">${angkaAnim(s.saldo, "rp")}</div></div>
         <div class="stats">
@@ -376,12 +389,15 @@
       </div>
       <section class="card qr-saya" id="qr-saya" hidden aria-label="Kartu QR saya"></section>
       <button class="btn btn-garis" id="unduh-buku" type="button">${IKON_UNDUH} Unduh Buku Tabungan (PDF)</button>
+      </div>
+      <div class="susun">
       <section class="list" aria-label="Riwayat"><h2>Riwayat</h2>
         ${riwayat.length ? riwayat.map((r) => barisTransaksi(r, false)).join("") : `<div class="kosong">Belum ada setoran. Ayo mulai menabung sampah!</div>`}
       </section>
       <p class="small muted" style="margin:0">Setor sampah dan penarikan saldo dilakukan lewat petugas bank sampah di sekolah.</p>
       ${formSandi()}
-      <button class="btn btn-garis" id="keluar" type="button">Keluar</button>`);
+      <button class="btn btn-garis" id="keluar" type="button">Keluar</button>
+      </div>`);
     pasangLevel(s.total_kg);
     pasangFormSandi();
     $("#kartu-saya").onclick = async (e) => {
@@ -576,6 +592,7 @@
     tampil(`
       ${kepala(sapaan() + ", " + pengguna.nama, "Bank Sampah " + (CFG.NAMA_SEKOLAH || ""), (CFG.NAMA_PROGRAM || "Tabungan Hijau") + " · " + NAMA_PERAN[pengguna.peran])}
       ${ambilKilat()}
+      <div class="susun">
       <section class="hero" aria-label="Ringkasan bulan ini">
         <div><div class="label">Sampah anorganik terkumpul ${esc(namaBulan)}</div><div class="big">${angkaAnim(totalKg, "kg")}</div></div>
         <div class="stats">
@@ -594,6 +611,7 @@
           : `<a href="#/saldo"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.saldo}</svg><span><b>Saldo siswa</b><small>Cari &amp; lihat riwayat</small></span></a>`}
         <a href="#/peringkat"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.peringkat}</svg><span><b>Peringkat</b><small>Siswa &amp; kelas teratas</small></span></a>
         <a href="#/kartu"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.kartu}</svg><span><b>Kartu QR</b><small>Cetak kartu siswa</small></span></a>
+      </div>
       </div>
       <section class="list" aria-label="Setoran terbaru"><h2>Setoran terbaru</h2>
         ${terbaru.length ? terbaru.map((r) => barisTransaksi(r, true, admin, true)).join("") : `<div class="kosong">Belum ada setoran. Mulai dari menu Setor.</div>`}

@@ -95,7 +95,7 @@ button.row{width:100%;border:none;text-align:left;cursor:pointer}
 .toolbar .field{flex:1;min-width:150px}
 
 .nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--garis-2);
-  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:calc(var(--nav-h) + env(safe-area-inset-bottom));
+  display:grid;grid-template-columns:repeat(var(--kolom-nav,5),minmax(0,1fr));height:calc(var(--nav-h) + env(safe-area-inset-bottom));
   padding-bottom:env(safe-area-inset-bottom);max-width:520px;margin:0 auto;z-index:10}
 .nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600;color:#5F7166}
 .nav a svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -352,3 +352,81 @@ select.input{appearance:auto;cursor:pointer}
 .baris-cadangan{flex-wrap:wrap}
 .aksi-cadangan{display:flex;align-items:center;gap:6px;margin-left:auto}
 .tanda-pulih{font-size:12px;font-weight:700;color:var(--hijau);background:var(--hijau-pucat);border-radius:999px;padding:6px 10px}
+
+/* ---- v7: latar halaman masuk & tata letak layar lebar (PC) ---- */
+.susun{display:flex;flex-direction:column;gap:16px;min-width:0}
+.nav-merek,.nav-akun{display:none}
+
+/* Latar halaman masuk: gradasi hijau lembut + pola daun (tanpa gambar luar, tetap jalan offline) */
+body.hal-masuk::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(900px 520px at 105% -10%, rgba(127,184,150,.55), transparent 62%),
+    radial-gradient(760px 480px at -10% 110%, rgba(232,169,58,.22), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='%231F6B4A' fill-opacity='.07'%3E%3Cpath d='M30 20c18 2 28 14 26 34-18-2-28-14-26-34z'/%3E%3Cpath d='M112 92c-16 6-22 20-16 38 16-6 22-20 16-38z'/%3E%3Cpath d='M120 18c10 6 12 16 6 28-10-6-12-16-6-28z'/%3E%3Cpath d='M28 112c12-2 20 4 22 16-12 2-20-4-22-16z'/%3E%3C/g%3E%3C/svg%3E") 0 0/160px 160px,
+    linear-gradient(160deg,#EAF3E4 0%,#F3F7EF 45%,#E4EFDC 100%)}
+body.hal-masuk{background:transparent}
+
+@media (min-width:960px){
+  /* Menu samping */
+  body.ada-nav .app{max-width:none;padding-left:248px}
+  body.ada-nav .nav{top:0;bottom:0;right:auto;width:248px;height:auto;max-width:none;margin:0;
+    display:flex;flex-direction:column;gap:4px;padding:20px 14px;border-top:0;border-right:1px solid var(--garis-2);overflow-y:auto}
+  body.ada-nav .nav-merek{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;margin-bottom:8px;border-bottom:1px solid var(--garis-2)}
+  .nav-merek img{width:40px;height:40px;border-radius:50%;flex:none}
+  .nav-merek span{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+  .nav-merek b{font-size:15px;font-weight:800;color:var(--hijau)}
+  .nav-merek small{font-size:12px;color:var(--teks-2)}
+  body.ada-nav .nav a{flex-direction:row;justify-content:flex-start;gap:12px;font-size:14px;min-height:46px;padding:0 14px;border-radius:12px;flex:none}
+  body.ada-nav .nav a svg{width:21px;height:21px}
+  body.ada-nav .nav a[aria-current="page"]::before{inset:0;top:0;width:auto;height:auto;border-radius:12px}
+  body.ada-nav .nav a:not([aria-current]):hover{background:#F2F6EF}
+  body.ada-nav .nav-akun{display:flex;flex-direction:column;margin-top:auto;padding:14px 12px 4px;border-top:1px solid var(--garis-2);font-size:14px;min-width:0}
+  .nav-akun b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nav-akun small{font-size:12px;color:var(--teks-2)}
+  body.ada-nav .toast{bottom:28px;left:calc(50% + 124px)}
+  .pintasan a:hover,.pintasan button:hover{box-shadow:0 2px 10px rgba(22,36,28,.08)}
+
+  /* Lebar isi: daftar sedang, formulir ramping, dasbor lebar */
+  body.ada-nav .view{max-width:880px;margin:0 auto;padding:36px 40px 56px}
+  body.ada-nav .view[data-hal="setor"],body.ada-nav .view[data-hal="tarik"],
+  body.ada-nav .view[data-hal="pengguna"][data-sub]{max-width:680px}
+  body.ada-nav .view[data-hal="beranda"],body.ada-nav .view[data-hal="rekap"]{max-width:1120px}
+
+  /* Beranda: ringkasan di kiri, setoran terbaru di kanan */
+  .view[data-hal="beranda"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:24px 28px}
+  .view[data-hal="beranda"]>header,.view[data-hal="beranda"]>.kilat,.view[data-hal="beranda"]>.kerangka{grid-column:1/-1}
+
+  /* Rekap: kartu berjajar dua kolom */
+  .view[data-hal="rekap"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:20px 24px}
+  .view[data-hal="rekap"]>header,.view[data-hal="rekap"]>.pilih-bulan,.view[data-hal="rekap"]>.hero,
+  .view[data-hal="rekap"]>.kilat,.view[data-hal="rekap"]>.kerangka{grid-column:1/-1}
+  .view[data-hal="rekap"]>.hero .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+
+  /* Halaman siswa (tanpa menu): dua kolom di tengah layar */
+  body:not(.ada-nav):not(.hal-masuk) .app{max-width:1040px}
+  .view[data-hal="siswa"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:24px 28px;padding:36px 32px 56px}
+  .view[data-hal="siswa"]>header,.view[data-hal="siswa"]>.kerangka{grid-column:1/-1}
+  body:not(.ada-nav) .view[data-hal="peringkat"]{max-width:720px;margin:0 auto;padding:36px 32px 56px}
+
+  /* Halaman masuk: panel sekolah di kiri, formulir di kanan */
+  body.hal-masuk .app{max-width:1120px}
+  .view[data-hal="masuk"]{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(380px,440px);align-content:center;
+    column-gap:48px;row-gap:16px;min-height:calc(100vh - 34px);padding:40px}
+  .view[data-hal="masuk"]>.sambut{grid-column:1;grid-row:1/span 3;align-self:stretch;min-height:560px;
+    padding:44px;border-radius:32px;box-shadow:0 24px 60px rgba(22,52,36,.22)}
+  .view[data-hal="masuk"]>:not(.sambut){grid-column:2}
+  .view[data-hal="masuk"]>.kartu-masuk{margin-top:0;align-self:end;padding:28px}
+  .view[data-hal="masuk"]>:last-child{align-self:start}
+  .view[data-hal="masuk"] .sambut h1{font-size:40px;line-height:1.12}
+  .view[data-hal="masuk"] .sambut p{font-size:18px}
+  .view[data-hal="masuk"] .sambut .logo{width:112px;height:112px;margin-bottom:auto}
+  .view[data-hal="masuk"] .sambut-daun i{width:48px;height:74px;border-radius:48px 0}
+  .view[data-hal="masuk"] .sambut-daun i:nth-child(1){right:70px;top:60px}
+  .view[data-hal="masuk"] .sambut-daun i:nth-child(2){right:210px;top:180px;width:30px;height:46px}
+  .view[data-hal="masuk"] .sambut-daun i:nth-child(3){right:90px;top:300px}
+  .view[data-hal="masuk"] .sambut-daun i:nth-child(4){right:320px;top:70px;width:26px;height:40px}
+  .view[data-hal="masuk"] .sambut-daun i:nth-child(5){right:340px;top:310px;width:34px;height:52px}
+  .view[data-hal="masuk"] .sambut-daun i:nth-child(6){right:-10px;top:190px;width:64px;height:98px}
+  .view[data-hal="masuk"] .login-wrap{grid-column:1/-1}
+  .login-wrap{max-width:520px;margin:0 auto;width:100%}
+}
