@@ -430,3 +430,7 @@ body.hal-masuk{background:transparent}
   .view[data-hal="masuk"] .login-wrap{grid-column:1/-1}
   .login-wrap{max-width:520px;margin:0 auto;width:100%}
 }
+
+/* ---- v8: tombol keluar ---- */
+.btn-keluar{background:#fff;color:var(--merah);border-color:#E7B8B4;gap:8px}
+@media (hover:hover){.btn-keluar:hover{background:#FDF1F0}}

@@ -97,7 +97,13 @@
         }
         return api.sesi();
       },
-      async keluar() { await sb.auth.signOut(); },
+      async keluar() {
+        // Kalau server tidak terjangkau, tetap hapus sesi di perangkat ini
+        // supaya akun benar-benar keluar (penting di komputer bersama).
+        let gagal = true;
+        try { gagal = !!(await sb.auth.signOut()).error; } catch (e) { gagal = true; }
+        if (gagal) { try { await sb.auth.signOut({ scope: "local" }); } catch (e) { /* abaikan */ } }
+      },
       async gantiSandi(baru) { ok(await sb.auth.updateUser({ password: baru })); },
       async penarikanAntara(dari, sampai) {
         const d = await semua(() => sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada,petugas_nama,siswa(nama,kelas,nis)")

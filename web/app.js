@@ -14,6 +14,7 @@
   const NAMA_PERAN = { admin: "Admin", petugas: "Petugas", siswa: "Siswa" };
   const IKON_BATAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
   const IKON_KAMERA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM13 13h1.5M16 13v3h-3"/></svg>';
+  const IKON_KELUAR = '<svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>';
   const IKON_UNDUH = '<svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>';
 
   // Memuat berkas skrip tambahan (pembuat/pembaca QR) hanya saat dibutuhkan.
@@ -176,8 +177,9 @@
   const awalBulanBerikut = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 1);
   function sibuk(tombol, ya, teks) {
     if (!tombol) return;
-    if (ya) { tombol.dataset.teks = tombol.textContent; tombol.textContent = teks || "Menyimpan…"; tombol.disabled = true; }
-    else { tombol.textContent = tombol.dataset.teks || tombol.textContent; tombol.disabled = false; }
+    // Simpan isi asli (termasuk ikon) supaya tombol kembali utuh setelah selesai.
+    if (ya) { if (!tombol.disabled) tombol.dataset.isi = tombol.innerHTML; tombol.textContent = teks || "Menyimpan…"; tombol.disabled = true; }
+    else { if (tombol.dataset.isi != null) tombol.innerHTML = tombol.dataset.isi; delete tombol.dataset.isi; tombol.disabled = false; }
   }
   function sessionGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
   function sessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* abaikan */ } }
@@ -217,7 +219,19 @@
   }
 
   // ------------------------------------------------------------ routing
+  // Saat sinyal lambat dan pengguna cepat berpindah menu, halaman lama yang
+  // selesai belakangan bisa menimpa halaman baru. Kalau itu terjadi, muat ulang
+  // halaman yang sedang dibuka.
+  let nomorRute = 0, ruteSelesai = 0;
   async function route() {
+    const n = ++nomorRute;
+    try { await jalankanRute(); }
+    finally {
+      if (n === nomorRute) ruteSelesai = n;
+      else if (ruteSelesai > n) route();
+    }
+  }
+  async function jalankanRute() {
     const hash = location.hash.replace(/^#\/?/, "") || "beranda";
     const [hal, param] = hash.split("/");
     // Kelas tata letak diatur di satu tempat supaya tidak "bocor" antarhalaman.
@@ -324,7 +338,12 @@
       <button class="btn btn-garis" id="keluar" type="button">Keluar</button></div>`);
     $("#keluar").onclick = keluar;
   }
-  async function keluar() { await api.keluar(); pengguna = null; pindah("#/beranda"); }
+  async function keluar() {
+    try { await api.keluar(); } catch (e) { /* sesi lokal tetap dihapus */ }
+    pengguna = null;
+    try { sessionStorage.clear(); } catch (e) { /* abaikan */ }
+    pindah("#/beranda");
+  }
 
   function formSandi() {
     return `<form class="card" id="form-sandi" novalidate><h2>Ganti kata sandi</h2>
@@ -695,7 +714,7 @@
       const berat = angka($("#berat").value);
       if (!pilihSiswa) { err.textContent = "Pilih siswa dulu."; return cari.focus(); }
       if (!pilihJenis) { err.textContent = "Pilih jenis sampah."; return; }
-      if (!(berat > 0) || berat > 500) { err.textContent = "Isi berat antara 0,1 dan 500 kg."; return $("#berat").focus(); }
+      if (!(Math.round(berat * 100) / 100 > 0) || berat > 500) { err.textContent = "Isi berat antara 0,01 dan 500 kg."; return $("#berat").focus(); }
       const tombol = ev.target.querySelector('button[type="submit"]');
       sibuk(tombol, true);
       try {
@@ -783,10 +802,14 @@
           sibuk(e.target, true, "Memproses…"); $("#konf-batal").disabled = true;
           try {
             await api.tarik({ siswa_id: pilih.siswa_id, jumlah, keterangan: $("#ket").value.trim() });
-            kilat = `Berhasil menarik ${rupiah(jumlah)}. Saldo ${pilih.nama} sekarang ${rupiah(pilih.saldo - jumlah)}.`;
-            rayakan(`−${rupiah(jumlah)}`, `Saldo ${pilih.nama} sekarang ${rupiah(pilih.saldo - jumlah)}`);
-            await halamanTarik(pilih.siswa_id);
-          } catch (x) { err.textContent = x.message; $("#konfirmasi").innerHTML = ""; $("#tombol-tarik").hidden = false; }
+          } catch (x) { err.textContent = x.message; $("#konfirmasi").innerHTML = ""; $("#tombol-tarik").hidden = false; return; }
+          // Penarikan sudah tersimpan. Kalau memuat ulang gagal, jangan tampilkan seolah penarikan gagal
+          // (bisa membuat admin menarik dua kali).
+          kilat = `Berhasil menarik ${rupiah(jumlah)}. Saldo ${pilih.nama} sekarang ${rupiah(pilih.saldo - jumlah)}.`;
+          rayakan(`−${rupiah(jumlah)}`, `Saldo ${pilih.nama} sekarang ${rupiah(pilih.saldo - jumlah)}`);
+          try { await halamanTarik(pilih.siswa_id); }
+          catch (x) { tampil(`<div class="kilat" role="status">${esc(kilat)}</div><div class="card"><p class="muted" style="margin:0">Penarikan sudah tersimpan, tetapi halaman gagal dimuat ulang: ${esc(x.message)}</p>
+            <a class="btn btn-garis" href="#/beranda">Ke Beranda</a></div>`); kilat = ""; }
         };
       };
     }
@@ -882,6 +905,8 @@
     const mgSibuk = lap.mingguan.reduce((a, m, i) => (m.kg > lap.mingguan[a].kg ? i : a), 0);
     const maksKelas = lap.perKelas.length ? lap.perKelas[0].kg : 1;
     const bisaMaju = sampai <= awalBulan(now);
+    const daftarKelas = Array.from(new Set(saldo.map((s) => s.kelas).filter(Boolean))).sort((a, b) => a.localeCompare(b, "id", { numeric: true }));
+    const kelasLap = daftarKelas.includes(sessionGet("kelasLaporan")) ? sessionGet("kelasLaporan") : "";
 
     tampil(`${kepala("Rekap & laporan", "Dampak " + lap.periode, CFG.NAMA_SEKOLAH)}
       <div class="pilih-bulan">
@@ -906,6 +931,16 @@
           <button type="button" class="unduh utama" data-unduh="pdf">${IKON_BERKAS.pdf}<span><b>PDF</b><small>Dengan diagram, siap cetak</small></span></button>
           <button type="button" class="unduh" data-unduh="xlsx">${IKON_BERKAS.xlsx}<span><b>Excel</b><small>4 lembar, siap diolah &amp; dicetak</small></span></button>
         </div></section>
+      <section class="card"><h2>Laporan per kelas</h2>
+        <p class="small muted" style="margin:0">Untuk wali kelas: daftar siswa satu kelas dengan setoran ${esc(lap.periode)}, total sampah, saldo, siswa yang belum menyetor, dan kolom tanda tangan.</p>
+        ${daftarKelas.length ? `<div class="field"><label for="kelas-lap">Kelas</label>
+          <select class="input" id="kelas-lap">
+            <option value="">Semua kelas (${daftarKelas.length} kelas, tiap kelas satu halaman)</option>
+            ${daftarKelas.map((k) => `<option value="${esc(k)}"${k === kelasLap ? " selected" : ""}>Kelas ${esc(k)} (${saldo.filter((s) => s.kelas === k).length} siswa)</option>`).join("")}
+          </select></div>
+        <button class="btn btn-garis" id="unduh-kelas" type="button">${IKON_UNDUH} Unduh Laporan Kelas (PDF)</button>`
+        : `<div class="kosong">Belum ada siswa terdaftar.</div>`}
+      </section>
       ${setoran.length ? `
       ${kartuDampak(lap.perJenis, "Dampak lingkungan " + lap.periode)}
       <section class="card"><h2>Per minggu</h2><p class="small muted" style="margin:0">Ketuk batang untuk melihat rinciannya.</p>
@@ -949,6 +984,23 @@
       } catch (e) { toast("Gagal membuat laporan: " + e.message, true); }
       finally { b.classList.remove("proses"); b.disabled = false; }
     });
+
+    if ($("#unduh-kelas")) {
+      $("#kelas-lap").onchange = (e) => sessionSet("kelasLaporan", e.target.value);
+      $("#unduh-kelas").onclick = async (e) => {
+        const tombol = e.currentTarget, k = $("#kelas-lap").value, daftar = k ? [k] : daftarKelas;
+        sibuk(tombol, true, "Membuat laporan…");
+        await new Promise((ok) => setTimeout(ok, 60));
+        try {
+          const L = window.Laporan;
+          await L.siapkan();
+          L.unduh(L.pdfKelas(lap, daftar, { nama: pengguna.nama, peran: pengguna.peran }),
+            `Laporan-Kelas-${k ? namaFile(k) : "Semua"}-${lap.kodePeriode}.pdf`);
+          toast(k ? `Laporan kelas ${k} diunduh` : `Laporan ${daftar.length} kelas diunduh`);
+        } catch (x) { toast("Gagal membuat laporan: " + x.message, true); }
+        finally { sibuk(tombol, false); }
+      };
+    }
 
     if (!setoran.length) return;
     function pilihMinggu(i) {
@@ -1047,7 +1099,7 @@
       </form>
       ${!baru && !diriSendiri ? `<section class="card"><h2>Hapus akun</h2>
         <p class="small muted" style="margin:0">${u.peran === "siswa"
-          ? "Akun dan <b>seluruh data siswa ini</b> ikut terhapus permanen: riwayat setoran, penarikan, dan saldonya. Laporan bulan-bulan sebelumnya juga ikut berubah."
+          ? `Akun dan <b>seluruh data siswa ini</b> ikut terhapus: riwayat setoran, penarikan, dan saldonya. Laporan bulan-bulan sebelumnya juga ikut berubah. Salinannya disimpan di <b>Kelola → Cadangan data</b> dan bisa dipulihkan bila salah hapus.`
           : "Pengguna ini tidak bisa login lagi. Setoran siswa yang pernah dicatatnya tetap tersimpan."}</p>
         ${tabungan ? `<div class="ringkas-hapus"><span>Saldo <b>${esc(rupiah(tabungan.saldo))}</b></span><span>Sampah disetor <b>${esc(kg(tabungan.total_kg))}</b></span><span>Sudah ditarik <b>${esc(rupiah(tabungan.total_tarik))}</b></span></div>` : ""}
         <div id="konf-hapus"></div>
@@ -1099,7 +1151,7 @@
         <b id="judul-hapus">Hapus akun ${esc(u.nama)}${u.peran === "siswa" ? " beserta seluruh datanya" : ""}?</b>
         <div class="small">${u.peran === "siswa" && tabungan && tabungan.saldo > 0
           ? `Saldo <b>${esc(rupiah(tabungan.saldo))}</b> yang belum ditarik ikut hilang. Kalau uangnya belum diserahkan, tarik dulu di menu Tarik. `
-          : ""}Tindakan ini tidak bisa dibatalkan.</div>
+          : ""}${u.peran === "siswa" ? "Data bisa dipulihkan dari Cadangan data, tetapi akun loginnya harus dibuat ulang." : "Tindakan ini tidak bisa dibatalkan."}</div>
         <div class="grid2"><button type="button" class="btn btn-garis" id="batal-hapus">Batal</button>
           <button type="button" class="btn btn-bahaya" id="ya-hapus">Ya, hapus</button></div></div>`;
       $("#batal-hapus").focus();
@@ -1317,11 +1369,8 @@
         ${admin ? `<button class="btn btn-hijau" type="submit">Simpan Harga</button>` : ""}
       </form>
       ${formSandi()}
-      <section class="card"><h2>Keluar</h2>
-        <p class="small muted" style="margin:0">${api.mode === "demo" ? "Mode demo: data hanya tersimpan di browser ini." : "Terhubung ke Supabase."}</p>
-        <button class="btn btn-garis" id="keluar" type="button">Keluar</button>
-        ${api.mode === "demo" ? `<button class="btn btn-bahaya" id="reset" type="button">Kembalikan data contoh</button>` : ""}
-      </section>`);
+      <button class="btn btn-keluar" id="keluar" type="button">${IKON_KELUAR} Keluar</button>
+      ${api.mode === "demo" ? `<button class="btn btn-bahaya" id="reset" type="button">Kembalikan data contoh</button>` : ""}`);
 
     $$("[data-harga]").forEach((inp) => inp.oninput = () => {
       const v = rupiahInput(inp.value); inp.value = isFinite(v) ? v.toLocaleString("id-ID") : "";
