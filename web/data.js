@@ -27,7 +27,7 @@
     if (/same_password|should be different/i.test(msg)) return "Kata sandi baru harus berbeda dari yang lama.";
     if (/row-level security|permission denied/i.test(msg)) return "Akun ini tidak punya izin untuk tindakan tersebut.";
     if (/JWT expired/i.test(msg)) return "Sesi habis. Silakan masuk lagi.";
-    return msg.replace(/^.*?(Saldo tidak cukup)/, "$1");
+    return msg.replace(/^.*?(Saldo tidak cukup|Setoran tidak bisa dibatalkan)/, "$1");
   }
   const normSaldo = (r) => ({ ...r, total_kg: Number(r.total_kg), total_nilai: Number(r.total_nilai),
     total_tarik: Number(r.total_tarik), saldo: Number(r.saldo) });
@@ -124,6 +124,10 @@
       },
       async tarik({ siswa_id, jumlah, keterangan }) {
         ok(await sb.from("penarikan").insert({ siswa_id, jumlah, keterangan: keterangan || null }));
+      },
+      async batalSetor(id) {
+        const d = ok(await sb.from("setoran").delete().eq("id", id).select("id"));
+        if (!d.length) throw new Error("Setoran tidak ditemukan, atau hanya admin yang boleh membatalkan setoran.");
       },
       async riwayat(siswa_id) {
         const [a, b] = await Promise.all([
@@ -343,6 +347,15 @@
         db.penarikan.push({ id: db.idBerikut++, siswa_id, jumlah, keterangan: keterangan || "", waktu: new Date().toISOString() });
         simpan(); return jeda();
       },
+      async batalSetor(id) {
+        wajib("admin");
+        const db = baca(); const r = db.setoran.find((x) => x.id === id);
+        if (!r) throw new Error("Setoran tidak ditemukan.");
+        const saldo = barisSaldo(db, db.siswa.find((x) => x.id === r.siswa_id)).saldo;
+        if (saldo - r.nilai < 0) throw new Error(`Setoran tidak bisa dibatalkan: saldo siswa tinggal Rp ${saldo.toLocaleString("id-ID")}, sebagian sudah ditarik. Batalkan atau sesuaikan penarikannya dulu.`);
+        db.setoran = db.setoran.filter((x) => x.id !== id);
+        simpan(); return jeda();
+      },
       async riwayat(siswa_id) {
         const u = wajib("admin", "petugas", "siswa");
         if (u.peran === "siswa" && u.siswa_id !== siswa_id) return jeda([]);
@@ -419,6 +432,10 @@
         if (id === admin.id) throw new Error("Anda tidak bisa menghapus akun Anda sendiri.");
         const u = db.pengguna.find((x) => x.id === id);
         if (!u) throw new Error("Akun tidak ditemukan.");
+        if (u.siswa_id) {
+          const saldo = barisSaldo(db, db.siswa.find((x) => x.id === u.siswa_id)).saldo;
+          if (saldo > 0) throw new Error(`Siswa ini masih punya saldo Rp ${saldo.toLocaleString("id-ID")}. Tarik semua saldonya dulu (menu Tarik), baru hapus akunnya.`);
+        }
         db.pengguna = db.pengguna.filter((x) => x.id !== id);
         let pesan = "Akun dihapus.";
         if (u.siswa_id) {

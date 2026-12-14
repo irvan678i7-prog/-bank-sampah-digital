@@ -41,6 +41,7 @@
   const kg = (n, d) => (Number(n) || 0).toLocaleString("id-ID", { maximumFractionDigits: d == null ? 1 : d }) + " kg";
   const persen = (n) => (Math.round(n * 1000) / 10).toLocaleString("id-ID") + "%";
   const tglPendek = (d) => new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+  const tglPanjang = (d) => new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
   const tglJam = (d) => new Date(d).toLocaleString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
   // ============================================================ data laporan
@@ -92,7 +93,7 @@
       : `Belum ada penarikan pada periode ini. Total saldo seluruh siswa saat ini ${rupiah(saldo.reduce((a, s) => a + s.saldo, 0))}.`);
 
     return {
-      sekolah: cfg.NAMA_SEKOLAH || "Sekolah", program: cfg.NAMA_PROGRAM || "Tabungan Hijau",
+      sekolah: cfg.NAMA_SEKOLAH || "Sekolah", program: cfg.NAMA_PROGRAM || "Tabungan Hijau", lokasi: cfg.LOKASI || "",
       periode: dari.toLocaleDateString("id-ID", { month: "long", year: "numeric" }),
       kodePeriode: `${dari.getFullYear()}-${String(dari.getMonth() + 1).padStart(2, "0")}`,
       dibuat: new Date(),
@@ -279,6 +280,11 @@
       pdf.teks(`Halaman ${i + 1} dari ${n}`, A4W - M, A4H - 20, { size: 7.5, warna: ABU, rata: "kanan" });
     });
   }
+  // Judul bagian + awal tabel harus muat bersama; kalau tidak, pindah halaman.
+  function judulTabel(pdf, st, judul, sub) {
+    if (st.y + (sub ? 24 : 14) + 4 + 19 + 17 * 3 > A4H - 50) { pdf.baru(); kopKecil(pdf, st.kopKecil); st.y = 62; }
+    st.y = judulBagian(pdf, st.y, judul, sub) + 4;
+  }
   function judulBagian(pdf, y, judul, sub) {
     pdf.teks(judul, M, y, { size: 12.5, tebal: true, warna: TEKS });
     if (sub) pdf.teks(sub, M, y + 13, { size: 8.5, warna: ABU });
@@ -311,7 +317,8 @@
       st.y += tinggi + 2;
     };
     const cukup = (h) => { if (st.y + h > A4H - 50) { pdf.baru(); kopKecil(pdf, st.kopKecil); st.y = 58; if (opt.lanjut) { pdf.teks(opt.lanjut, M, st.y, { size: 9, tebal: true, warna: ABU }); st.y += 10; } kepala(); } };
-    cukup(tinggi * 3); kepala();
+    if (st.y + tinggi * 3 > A4H - 50) { pdf.baru(); kopKecil(pdf, st.kopKecil); st.y = 58; }
+    kepala();
     baris.forEach((r, i) => {
       cukup(tinggi);
       if (i % 2 === 1) pdf.kotak(M, st.y, LK, tinggi, "#F4F8F1");
@@ -394,7 +401,9 @@
     if (!data.length) pdf.teks("Belum ada data.", x, by + 8, { size: 8.5, warna: ABU });
   }
 
-  function pdfLaporan(lap) {
+  // penyusun: {nama, peran} akun yang mengunduh laporan; namanya otomatis
+  // tercetak di kolom tanda tangan.
+  function pdfLaporan(lap, penyusun) {
     const pdf = new Pdf(`Laporan Bank Sampah ${lap.sekolah} ${lap.periode}`);
     const r = lap.ringkas;
     pdf.baru();
@@ -434,7 +443,7 @@
     // halaman berikutnya: tabel
     const st = { y: 0, kopKecil: `Laporan Bank Sampah · ${lap.sekolah} · ${lap.periode}` };
     pdf.baru(); kopKecil(pdf, st.kopKecil); st.y = 62;
-    st.y = judulBagian(pdf, st.y, "Penabung teratas", "Diurutkan dari berat sampah terbanyak pada periode ini.") + 4;
+    judulTabel(pdf, st, "Penabung teratas", "Diurutkan dari berat sampah terbanyak pada periode ini.");
     tabel(pdf, st, [
       { judul: "#", lebar: 26, ambil: (_, i) => String(i + 1), tebal: true },
       { judul: "Nama", lebar: 190, ambil: (s) => s.nama, tebal: true },
@@ -444,7 +453,7 @@
       { judul: "Nilai", lebar: LK - 431, ambil: (s) => rupiah(s.nilai), rata: "kanan", warna: () => HIJAU }
     ], lap.perSiswa.slice(0, 10));
 
-    st.y = judulBagian(pdf, st.y, "Rincian setoran", `${r.jumlahSetor} setoran pada ${lap.periode}.`) + 4;
+    judulTabel(pdf, st, "Rincian setoran", `${r.jumlahSetor} setoran pada ${lap.periode}.`);
     tabel(pdf, st, [
       { judul: "No", lebar: 30, ambil: (_, i) => String(i + 1) },
       { judul: "Tanggal", lebar: 96, ambil: (s) => tglJam(s.waktu) },
@@ -456,7 +465,7 @@
     ], lap.setoran, { total: ["", "", "Total", "", "", kg(r.totalKg, 2), rupiah(r.totalNilai)], lanjut: "Rincian setoran (lanjutan)" });
 
     if (lap.penarikan.length) {
-      st.y = judulBagian(pdf, st.y, "Rincian penarikan saldo", `${r.jumlahTarik} penarikan pada ${lap.periode}.`) + 4;
+      judulTabel(pdf, st, "Rincian penarikan saldo", `${r.jumlahTarik} penarikan pada ${lap.periode}.`);
       tabel(pdf, st, [
         { judul: "No", lebar: 30, ambil: (_, i) => String(i + 1) },
         { judul: "Tanggal", lebar: 96, ambil: (s) => tglJam(s.waktu) },
@@ -467,7 +476,7 @@
       ], lap.penarikan, { total: ["", "", "Total", "", "", rupiah(r.totalTarik)], lanjut: "Rincian penarikan (lanjutan)" });
     }
 
-    st.y = judulBagian(pdf, st.y, "Saldo seluruh siswa", `Posisi saldo saat laporan dibuat (${tglPendek(lap.dibuat)}).`) + 4;
+    judulTabel(pdf, st, "Saldo seluruh siswa", `Posisi saldo saat laporan dibuat (${tglPendek(lap.dibuat)}).`);
     tabel(pdf, st, [
       { judul: "No", lebar: 30, ambil: (_, i) => String(i + 1) },
       { judul: "Nama", lebar: 150, ambil: (s) => s.nama, tebal: true },
@@ -480,13 +489,17 @@
       rupiah(lap.saldo.reduce((a, s) => a + s.total_nilai, 0)), rupiah(lap.saldo.reduce((a, s) => a + s.total_tarik, 0)), rupiah(r.saldoBeredar)],
       lanjut: "Saldo seluruh siswa (lanjutan)" });
 
-    // tanda tangan
-    if (st.y + 90 > A4H - 50) { pdf.baru(); kopKecil(pdf, st.kopKecil); st.y = 70; }
-    const tx = A4W - M - 170;
-    pdf.teks(`${tglPendek(lap.dibuat)}`, tx, st.y + 4, { size: 9 });
-    pdf.teks("Guru Pendamping Bank Sampah", tx, st.y + 18, { size: 9 });
-    pdf.garis(tx, st.y + 72, tx + 170, st.y + 72, "#9DB8A7", 0.8);
-    pdf.teks("Nama dan tanda tangan", tx, st.y + 84, { size: 7.5, warna: ABU });
+    // tanda tangan: diberi jarak dari tabel, tempat & tanggal, nama penyusun otomatis
+    const jarak = 34, tinggiTtd = 112, lebarTtd = 200;
+    if (st.y + jarak + tinggiTtd > A4H - 50) { pdf.baru(); kopKecil(pdf, st.kopKecil); st.y = 50; }
+    const tx = A4W - M - lebarTtd, yt = st.y + jarak;
+    const jabatan = penyusun && penyusun.peran === "petugas" ? "Petugas Bank Sampah" : "Guru Pendamping Bank Sampah";
+    pdf.teks(`${lap.lokasi ? lap.lokasi + ", " : ""}${tglPanjang(lap.dibuat)}`, tx, yt, { size: 9.5, maks: lebarTtd });
+    pdf.teks(jabatan, tx, yt + 15, { size: 9.5, maks: lebarTtd });
+    const nama = penyusun && penyusun.nama ? String(penyusun.nama) : "";
+    if (nama) pdf.teks(nama, tx, yt + 82, { size: 10, tebal: true, maks: lebarTtd });
+    pdf.garis(tx, yt + 87, tx + lebarTtd, yt + 87, "#9DB8A7", 0.8);
+    if (!nama) pdf.teks("Nama dan tanda tangan", tx, yt + 99, { size: 7.5, warna: ABU });
 
     kakiHalaman(pdf, `Bank Sampah Digital · ${lap.sekolah} · Laporan ${lap.periode}`);
     return pdf.hasil();
@@ -515,7 +528,7 @@
     pdf.teks(level.berikut ? `${kg(level.kurang, 1)} lagi menuju ${level.berikut}` : "Level tertinggi tercapai!", bx, y + 48, { size: 8, warna: ABU });
 
     const st = { y: y + 80, kopKecil: `Buku Tabungan Sampah · ${siswa.nama} · ${sekolah}` };
-    st.y = judulBagian(pdf, st.y, "Riwayat transaksi", "Setoran menambah saldo, penarikan mengurangi saldo.") + 4;
+    judulTabel(pdf, st, "Riwayat transaksi", "Setoran menambah saldo, penarikan mengurangi saldo.");
     // Dihitung mundur dari saldo sekarang, supaya tetap benar walau
     // riwayat yang dimuat tidak sampai ke transaksi paling awal.
     let berjalan = Number(siswa.saldo) || 0;

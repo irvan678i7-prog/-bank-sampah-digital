@@ -104,7 +104,7 @@
     return `<header><div class="eyebrow">${esc(eyebrow)}</div><h1>${esc(judul)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</header>`;
   }
   function ambilKilat() { const k = kilat; kilat = ""; return k ? `<div class="kilat" role="status">${esc(k)}</div>` : ""; }
-  function barisTransaksi(r, tampilNama) {
+  function barisTransaksi(r, tampilNama, bisaBatal) {
     if (r.tipe === "tarik") {
       const judul = tampilNama ? esc(r.nama) : "Penarikan saldo";
       const ket = (tampilNama ? `Kelas ${esc(r.kelas)} · ` : "") + esc(tgl(r.waktu)) + (r.keterangan ? " · " + esc(r.keterangan) : "");
@@ -113,8 +113,33 @@
     }
     const judul = tampilNama ? esc(r.nama) : esc(r.jenis);
     const ket = tampilNama ? `Kelas ${esc(r.kelas)} · ${esc(r.jenis)}` : `${esc(tgl(r.waktu))} · +${esc(rupiah(r.nilai))}`;
+    const batal = bisaBatal ? `<button type="button" class="btn-batal" data-batal="${esc(String(r.id).replace(/^s/, ""))}"
+        data-ket="${esc(`${r.jenis} ${kg(r.berat_kg)} (${rupiah(r.nilai)})${r.nama ? " milik " + r.nama : ""}`)}" data-nilai="${Number(r.nilai) || 0}">Batalkan</button>` : "";
     return `<div class="row"><div class="kiri"><div class="nama">${judul}</div><div class="ket">${ket}</div></div>
-      <div class="kanan">${esc(kg(r.berat_kg))}</div></div>`;
+      <div class="kanan${batal ? " dengan-aksi" : ""}">${esc(kg(r.berat_kg))}${batal}</div></div>`;
+  }
+  // Tombol "Batalkan" pada setoran (khusus admin). Minta konfirmasi dulu.
+  function pasangBatal(akar) {
+    $$("[data-batal]", akar).forEach((b) => b.onclick = () => {
+      $$(".konfirmasi.batal-setor", akar).forEach((x) => x.remove());
+      const row = b.closest(".row"), k = document.createElement("div");
+      k.className = "konfirmasi bahaya batal-setor"; k.setAttribute("role", "alertdialog");
+      k.innerHTML = `<b>Batalkan setoran ${esc(b.dataset.ket)}?</b>
+        <div class="small">Setoran dihapus dan saldo siswa berkurang ${esc(rupiah(b.dataset.nilai))}. Pakai ini hanya untuk setoran yang salah input.</div>
+        <div class="grid2"><button type="button" class="btn btn-garis" data-k="tidak">Tidak</button>
+          <button type="button" class="btn btn-bahaya" data-k="ya">Ya, batalkan</button></div>`;
+      row.after(k);
+      k.querySelector('[data-k="tidak"]').focus();
+      k.querySelector('[data-k="tidak"]').onclick = () => k.remove();
+      k.querySelector('[data-k="ya"]').onclick = async (e) => {
+        sibuk(e.target, true, "Membatalkan…"); k.querySelector('[data-k="tidak"]').disabled = true;
+        try {
+          await api.batalSetor(Number(b.dataset.batal));
+          kilat = `Setoran ${b.dataset.ket} dibatalkan.`;
+          route();
+        } catch (x) { toast(x.message, true); k.remove(); }
+      };
+    });
   }
   const awalBulan = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
   const awalBulanBerikut = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 1);
@@ -329,6 +354,7 @@
     const namaBulan = now.toLocaleDateString("id-ID", { month: "long" });
     tampil(`
       ${kepala(sapaan() + ", " + pengguna.nama, "Bank Sampah " + (CFG.NAMA_SEKOLAH || ""), (CFG.NAMA_PROGRAM || "Tabungan Hijau") + " · " + NAMA_PERAN[pengguna.peran])}
+      ${ambilKilat()}
       <section class="hero" aria-label="Ringkasan bulan ini">
         <div><div class="label">Sampah anorganik terkumpul ${esc(namaBulan)}</div><div class="big">${angkaAnim(totalKg, "kg")}</div></div>
         <div class="stats">
@@ -347,8 +373,9 @@
           : `<a href="#/saldo"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.saldo}</svg><span><b>Saldo siswa</b><small>Cari dan lihat riwayat</small></span></a>`}
       </div>
       <section class="list" aria-label="Setoran terbaru"><h2>Setoran terbaru</h2>
-        ${terbaru.length ? terbaru.map((r) => barisTransaksi(r, true)).join("") : `<div class="kosong">Belum ada setoran. Mulai dari menu Setor.</div>`}
+        ${terbaru.length ? terbaru.map((r) => barisTransaksi(r, true, admin)).join("") : `<div class="kosong">Belum ada setoran. Mulai dari menu Setor.</div>`}
       </section>`);
+    if (admin) pasangBatal(view);
   }
 
   // ------------------------------------------------------------ pilih siswa (dipakai Setor & Tarik)
@@ -545,6 +572,7 @@
     const admin = pengguna.peran === "admin";
     const lv = hitungLevel(s.total_kg);
     tampil(`<a href="#/saldo" class="btn-teks" style="align-self:flex-start;display:flex;align-items:center">‹ Semua siswa</a>
+      ${ambilKilat()}
       <section class="hero">
         <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
           <div><div style="font-size:18px;font-weight:700">${esc(s.nama)}</div><div class="label">Kelas ${esc(s.kelas)}${s.nis ? " · NIS " + esc(s.nis) : ""}</div></div>
@@ -561,9 +589,10 @@
       </div>
       <button class="btn btn-garis" id="unduh-buku" type="button">${IKON_UNDUH} Unduh Buku Tabungan (PDF)</button>
       <section class="list"><h2>Riwayat</h2>
-        ${riwayat.length ? riwayat.map((r) => barisTransaksi(r, false)).join("") : `<div class="kosong">Belum ada transaksi.</div>`}
+        ${riwayat.length ? riwayat.map((r) => barisTransaksi(r, false, admin)).join("") : `<div class="kosong">Belum ada transaksi.</div>`}
       </section>`);
     $("#unduh-buku").onclick = () => unduhBuku(s, riwayat);
+    if (admin) pasangBatal(view);
   }
 
   // ------------------------------------------------------------ rekap & laporan
@@ -600,7 +629,9 @@
     tampil(`${kepala("Rekap & laporan", "Dampak " + lap.periode, CFG.NAMA_SEKOLAH)}
       <div class="pilih-bulan">
         <button type="button" class="btn-ikon" id="bulan-mundur" aria-label="Bulan sebelumnya">‹</button>
-        <label class="sr" for="bulan">Bulan</label><input class="input" id="bulan" type="month" value="${esc(nilaiBulan)}">
+        <label class="input bulan-label" for="bulan"><span>${esc(lap.periode)}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+          <input id="bulan" type="month" value="${esc(nilaiBulan)}" aria-label="Pilih bulan"></label>
         <button type="button" class="btn-ikon" id="bulan-maju" aria-label="Bulan berikutnya" ${bisaMaju ? "" : "disabled"}>›</button>
       </div>
       <section class="hero" aria-label="Ringkasan">
@@ -629,7 +660,7 @@
       <section class="card"><h2>Komposisi jenis sampah</h2><p class="small muted" style="margin:0">Ketuk jenis sampah untuk menyorotnya.</p>
         <div class="donat-wrap">${svgDonat(lap)}
           <div class="legenda">${lap.perJenis.map((j, i) => `<button type="button" class="leg" data-j="${i}" aria-pressed="false">
-            <i style="background:${j.warna}"></i><span><b>${esc(j.nama)}</b><small>${esc(kg(j.kg))} · ${esc(rupiah(j.nilai))}</small></span>
+            <i style="background:${j.warna}"></i><span><b>${esc(j.nama)}</b><small>${esc(kg(j.kg))}<br>${esc(rupiah(j.nilai))}</small></span>
             <em>${Math.round(j.porsi * 100)}%</em></button>`).join("")}</div></div></section>
       <section class="card"><h2>Kelas paling aktif</h2>
         ${lap.perKelas.slice(0, 6).map((k, i) => `<div class="bar-item"><div class="atas"><b>Kelas ${esc(k.nama)}</b><span class="muted">${esc(kg(k.kg))} · ${k.siswa} siswa</span></div>
@@ -646,6 +677,7 @@
     $("#bulan-mundur").onclick = () => geser(-1);
     $("#bulan-maju").onclick = () => geser(1);
     $("#bulan").onchange = (e) => { if (e.target.value) { sessionSet("bulanRekap", e.target.value); route(); } };
+    $("#bulan").onclick = (e) => { try { e.target.showPicker(); } catch (x) { /* browser lama: biarkan bawaan */ } };
 
     $$("[data-unduh]").forEach((b) => b.onclick = async () => {
       const t = b.dataset.unduh;
@@ -654,7 +686,7 @@
       try {
         const L = window.Laporan, nama = `Laporan-Bank-Sampah-${lap.kodePeriode}.${t}`;
         await L.siapkan();
-        L.unduh(t === "pdf" ? L.pdfLaporan(lap) : L.excelLaporan(lap), nama);
+        L.unduh(t === "pdf" ? L.pdfLaporan(lap, { nama: pengguna.nama, peran: pengguna.peran }) : L.excelLaporan(lap), nama);
         toast(`Laporan ${t === "xlsx" ? "Excel" : "PDF"} diunduh`);
       } catch (e) { toast("Gagal membuat laporan: " + e.message, true); }
       finally { b.classList.remove("proses"); b.disabled = false; }
@@ -756,7 +788,7 @@
       </form>
       ${!baru && !diriSendiri ? `<section class="card"><h2>Hapus akun</h2>
         <p class="small muted" style="margin:0">${u.peran === "siswa"
-          ? "Siswa tidak bisa login lagi. Kalau siswa sudah pernah menyetor, riwayatnya tetap disimpan untuk laporan."
+          ? "Siswa tidak bisa login lagi. Riwayat setoran dan penarikannya tetap disimpan untuk laporan. Siswa yang masih punya saldo harus ditarik dulu saldonya sebelum akunnya bisa dihapus."
           : "Pengguna ini tidak bisa login lagi. Setoran yang pernah dicatatnya tetap tersimpan."}</p>
         <div id="konf-hapus"></div>
         <button class="btn btn-bahaya" id="hapus" type="button">Hapus Akun</button></section>` : ""}`);

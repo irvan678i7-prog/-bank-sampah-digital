@@ -202,6 +202,17 @@ Deno.serve(async (req) => {
         if (error) throw error;
         if (!lama) throw new Gagal("Akun tidak ditemukan.");
 
+        // Siswa yang masih punya saldo tidak boleh dihapus: setelah dihapus ia
+        // hilang dari daftar Saldo/Tarik, sehingga uangnya tidak bisa ditarik.
+        if (lama.siswa_id) {
+          const { data: s, error: se } = await db.from("saldo_siswa").select("saldo").eq("siswa_id", lama.siswa_id).maybeSingle();
+          if (se) throw se;
+          const saldo = Number(s?.saldo ?? 0);
+          if (saldo > 0) {
+            throw new Gagal(`Siswa ini masih punya saldo Rp ${saldo.toLocaleString("id-ID")}. Tarik semua saldonya dulu (menu Tarik), baru hapus akunnya.`);
+          }
+        }
+
         const { error: de } = await db.auth.admin.deleteUser(id);
         if (de) throw de;
 
