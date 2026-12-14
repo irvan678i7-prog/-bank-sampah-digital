@@ -1,7 +1,7 @@
 // Service worker: menyimpan tampilan aplikasi supaya cepat dibuka.
 // Data (Supabase) selalu diambil langsung dari internet.
-const CACHE = "bank-sampah-v8";
-const FILE = ["./", "index.html", "styles.css", "app.js", "data.js", "huruf.js", "laporan.js", "config.js",
+const CACHE = "bank-sampah-v9";
+const FILE = ["./", "styles.css", "app.js", "data.js", "huruf.js", "laporan.js", "config.js",
   "manifest.webmanifest", "icons/logo-sekolah.png", "icons/favicon-64.png", "icons/icon-192.png",
   "vendor/qrcode.js", "vendor/jsQR.js"];
 
@@ -18,9 +18,9 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   e.respondWith(
     fetch(e.request).then((res) => {
-      const salinan = res.clone();
-      caches.open(CACHE).then((c) => c.put(e.request, salinan));
+      // Simpan hanya jawaban utuh (bukan hasil pengalihan/galat) untuk dipakai saat offline.
+      if (res.ok && !res.redirected) { const salinan = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, salinan)); }
       return res;
-    }).catch(() => caches.match(e.request).then((r) => r || caches.match("index.html")))
+    }).catch(() => caches.match(e.request).then((r) => r || caches.match("./")))
   );
 });
