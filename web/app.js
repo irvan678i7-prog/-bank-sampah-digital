@@ -335,7 +335,7 @@
     document.body.classList.add("hal-masuk");
     tampil(`<div class="login-wrap">${kepala("Akun belum aktif", "Belum terdaftar",
       "Akun " + pengguna.email + " bisa login, tapi belum didaftarkan di aplikasi. Hubungi admin bank sampah.")}
-      <button class="btn btn-garis" id="keluar" type="button">Keluar</button></div>`);
+      <button class="btn btn-keluar" id="keluar" type="button">${IKON_KELUAR} Keluar</button></div>`);
     $("#keluar").onclick = keluar;
   }
   async function keluar() {
@@ -415,7 +415,7 @@
       </section>
       <p class="small muted" style="margin:0">Setor sampah dan penarikan saldo dilakukan lewat petugas bank sampah di sekolah.</p>
       ${formSandi()}
-      <button class="btn btn-garis" id="keluar" type="button">Keluar</button>
+      <button class="btn btn-keluar" id="keluar" type="button">${IKON_KELUAR} Keluar</button>
       </div>`);
     pasangLevel(s.total_kg);
     pasangFormSandi();

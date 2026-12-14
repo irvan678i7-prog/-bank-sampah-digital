@@ -102,7 +102,11 @@
         // supaya akun benar-benar keluar (penting di komputer bersama).
         let gagal = true;
         try { gagal = !!(await sb.auth.signOut()).error; } catch (e) { gagal = true; }
-        if (gagal) { try { await sb.auth.signOut({ scope: "local" }); } catch (e) { /* abaikan */ } }
+        if (gagal) {
+          // signOut tidak menghapus sesi bila jaringan putus: hapus langsung dari penyimpanan browser.
+          try { if (typeof sb.auth.stopAutoRefresh === "function") sb.auth.stopAutoRefresh(); } catch (e) { /* abaikan */ }
+          try { Object.keys(localStorage).filter((k) => /^sb-.*-auth-token/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* abaikan */ }
+        }
       },
       async gantiSandi(baru) { ok(await sb.auth.updateUser({ password: baru })); },
       async penarikanAntara(dari, sampai) {
