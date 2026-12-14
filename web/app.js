@@ -184,7 +184,7 @@
     $("#nav").hidden = true;
     tampil(`<section class="sambut">
         <div class="sambut-daun" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <img src="icons/icon.svg" alt="" class="logo" width="60" height="60">
+        <img src="icons/logo-sekolah.png" alt="Logo SMA Muhammadiyah Al-Ghifari" class="logo" width="84" height="84">
         <div class="sambut-program">${esc(CFG.NAMA_PROGRAM || "Tabungan Hijau")}</div>
         <h1>Bank Sampah<br>${esc(CFG.NAMA_SEKOLAH || "")}</h1>
         <p>Pilah sampahmu, tabung nilainya.</p>
