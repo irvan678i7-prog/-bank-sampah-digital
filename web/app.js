@@ -13,7 +13,27 @@
   const rupiahInput = (s) => parseInt(String(s || "").replace(/[^\d]/g, ""), 10);
   const NAMA_PERAN = { admin: "Admin", petugas: "Petugas", siswa: "Siswa" };
   const IKON_BATAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+  const IKON_KAMERA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM13 13h1.5M16 13v3h-3"/></svg>';
   const IKON_UNDUH = '<svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>';
+
+  // Memuat berkas skrip tambahan (pembuat/pembaca QR) hanya saat dibutuhkan.
+  const skripTermuat = {};
+  function muatSkrip(src) {
+    if (!skripTermuat[src]) skripTermuat[src] = new Promise((ok, gagal) => {
+      const el = document.createElement("script"); el.src = src; el.async = true;
+      el.onload = () => ok();
+      el.onerror = () => { delete skripTermuat[src]; el.remove(); gagal(new Error("Berkas pendukung gagal dimuat. Periksa koneksi internet lalu coba lagi.")); };
+      document.head.appendChild(el);
+    });
+    return skripTermuat[src];
+  }
+  const siapQr = () => muatSkrip("vendor/qrcode.js");
+  const fmtAngka = (n, d) => (Number(n) || 0).toLocaleString("id-ID", { maximumFractionDigits: d || 0 });
+
+  // Getar singkat; hanya setelah pengguna menyentuh layar (aturan browser).
+  function getar(pola) {
+    try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(pola); } catch (e) { /* abaikan */ }
+  }
 
   let api;
   let pengguna = null;
@@ -56,7 +76,7 @@
   const KERANGKA = `<div class="kerangka" role="status" aria-label="Memuat"><i style="height:22px;width:45%"></i><i style="height:30px;width:75%"></i>
     <i style="height:150px"></i><i style="height:52px"></i><i style="height:60px"></i><i style="height:60px"></i></div>`;
   function rayakan(judul, sub) {
-    try { if (navigator.vibrate) navigator.vibrate([20, 40, 20]); } catch (e) { /* abaikan */ }
+    getar([20, 40, 20]);
     const d = document.createElement("div");
     d.className = "rayakan"; d.setAttribute("role", "status");
     let daun = "";
@@ -107,29 +127,36 @@
     return `<header><div class="eyebrow">${esc(eyebrow)}</div><h1>${utuh(judul)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</header>`;
   }
   function ambilKilat() { const k = kilat; kilat = ""; return k ? `<div class="kilat" role="status">${esc(k)}</div>` : ""; }
-  function barisTransaksi(r, tampilNama, bisaBatal) {
+  // tampilPetugas: tampilkan nama akun yang mencatat (layar admin/petugas).
+  function barisTransaksi(r, tampilNama, bisaBatal, tampilPetugas) {
+    const oleh = tampilPetugas && r.petugas ? `<span class="oleh"> · oleh ${esc(r.petugas)}</span>` : "";
+    const tombol = (tipe, ket, label) => `<button type="button" class="btn-batal" data-batal="${esc(String(r.id).replace(/^[st]/, ""))}" data-tipe="${tipe}"
+        data-ket="${esc(ket)}" data-nilai="${Number(r.nilai) || 0}" aria-label="${esc(label)}" title="${tipe === "tarik" ? "Batalkan penarikan" : "Batalkan setoran"}">${IKON_BATAL}</button>`;
     if (r.tipe === "tarik") {
       const judul = tampilNama ? esc(r.nama) : "Penarikan saldo";
-      const ket = (tampilNama ? `Kelas ${esc(r.kelas)} · ` : "") + esc(tgl(r.waktu)) + (r.keterangan ? " · " + esc(r.keterangan) : "");
+      const ket = (tampilNama ? `Kelas ${esc(r.kelas)} · ` : "") + esc(tgl(r.waktu)) + (r.keterangan ? " · " + esc(r.keterangan) : "") + oleh;
+      const batal = bisaBatal ? tombol("tarik", `${rupiah(r.nilai)}${r.nama ? " milik " + r.nama : ""}`, `Batalkan penarikan ${rupiah(r.nilai)}`) : "";
       return `<div class="row"><div class="kiri"><div class="nama">${judul}</div><div class="ket">${ket}</div></div>
-        <div class="kanan minus">− ${esc(rupiah(r.nilai))}</div></div>`;
+        <div class="kanan minus${batal ? " dengan-aksi" : ""}"><span>− ${esc(rupiah(r.nilai))}</span>${batal}</div></div>`;
     }
     const judul = tampilNama ? esc(r.nama) : esc(r.jenis);
-    const ket = tampilNama ? `Kelas ${esc(r.kelas)} · ${esc(r.jenis)}` : `${esc(tgl(r.waktu))} · +${esc(rupiah(r.nilai))}`;
-    const batal = bisaBatal ? `<button type="button" class="btn-batal" data-batal="${esc(String(r.id).replace(/^s/, ""))}"
-        data-ket="${esc(`${r.jenis} ${kg(r.berat_kg)} (${rupiah(r.nilai)})${r.nama ? " milik " + r.nama : ""}`)}" data-nilai="${Number(r.nilai) || 0}"
-        aria-label="Batalkan setoran ${esc(r.jenis)} ${esc(kg(r.berat_kg))}" title="Batalkan setoran">${IKON_BATAL}</button>` : "";
+    const ket = (tampilNama ? `Kelas ${esc(r.kelas)} · ${esc(r.jenis)}` : `${esc(tgl(r.waktu))} · +${esc(rupiah(r.nilai))}`) + oleh;
+    const batal = bisaBatal ? tombol("setor", `${r.jenis} ${kg(r.berat_kg)} (${rupiah(r.nilai)})${r.nama ? " milik " + r.nama : ""}`,
+      `Batalkan setoran ${r.jenis} ${kg(r.berat_kg)}`) : "";
     return `<div class="row"><div class="kiri"><div class="nama">${judul}</div><div class="ket">${ket}</div></div>
       <div class="kanan${batal ? " dengan-aksi" : ""}"><span>${esc(kg(r.berat_kg))}</span>${batal}</div></div>`;
   }
-  // Tombol "Batalkan" pada setoran (khusus admin). Minta konfirmasi dulu.
+  // Tombol batalkan setoran/penarikan (khusus admin). Minta konfirmasi dulu.
   function pasangBatal(akar) {
     $$("[data-batal]", akar).forEach((b) => b.onclick = () => {
       $$(".konfirmasi.batal-setor", akar).forEach((x) => x.remove());
+      const tarik = b.dataset.tipe === "tarik";
       const row = b.closest(".row"), k = document.createElement("div");
       k.className = "konfirmasi bahaya batal-setor"; k.setAttribute("role", "alertdialog");
-      k.innerHTML = `<b>Batalkan setoran ${esc(b.dataset.ket)}?</b>
-        <div class="small">Setoran dihapus dan saldo siswa berkurang ${esc(rupiah(b.dataset.nilai))}. Pakai ini hanya untuk setoran yang salah input.</div>
+      k.innerHTML = `<b>Batalkan ${tarik ? "penarikan" : "setoran"} ${esc(b.dataset.ket)}?</b>
+        <div class="small">${tarik
+          ? `Penarikan dihapus dan saldo siswa bertambah kembali ${esc(rupiah(b.dataset.nilai))}. Pakai ini hanya untuk penarikan yang salah input; kalau uangnya sudah diserahkan, minta dikembalikan dulu.`
+          : `Setoran dihapus dan saldo siswa berkurang ${esc(rupiah(b.dataset.nilai))}. Pakai ini hanya untuk setoran yang salah input.`}</div>
         <div class="grid2"><button type="button" class="btn btn-garis" data-k="tidak">Tidak</button>
           <button type="button" class="btn btn-bahaya" data-k="ya">Ya, batalkan</button></div>`;
       row.after(k);
@@ -138,8 +165,8 @@
       k.querySelector('[data-k="ya"]').onclick = async (e) => {
         sibuk(e.target, true, "Membatalkan…"); k.querySelector('[data-k="tidak"]').disabled = true;
         try {
-          await api.batalSetor(Number(b.dataset.batal));
-          kilat = `Setoran ${b.dataset.ket} dibatalkan.`;
+          if (tarik) await api.batalTarik(Number(b.dataset.batal)); else await api.batalSetor(Number(b.dataset.batal));
+          kilat = `${tarik ? "Penarikan" : "Setoran"} ${b.dataset.ket} dibatalkan.`;
           route();
         } catch (x) { toast(x.message, true); k.remove(); }
       };
@@ -164,7 +191,11 @@
     tarik: '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M12 15V3M8 7l4-4 4 4"/>',
     saldo: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/>',
     rekap: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-    kelola: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a7 7 0 0 1 14 0v1"/><path d="M16 3.5a4 4 0 0 1 0 9M22 21v-1a7 7 0 0 0-4-6.3"/>'
+    kelola: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a7 7 0 0 1 14 0v1"/><path d="M16 3.5a4 4 0 0 1 0 9M22 21v-1a7 7 0 0 0-4-6.3"/>',
+    peringkat: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
+    kartu: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M14 9h4v4h-4zM6 9h5M6 12h5M6 15h3"/>',
+    naik: '<path d="M12 19V5M5 12l7-7 7 7"/><path d="M5 21h14"/>',
+    cadangan: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'
   };
   function menuUntuk(peran) {
     return peran === "admin"
@@ -173,7 +204,7 @@
   }
   function gambarNav(hal) {
     const nav = $("#nav"), m = menuUntuk(pengguna.peran);
-    const aktif = hal === "pengguna" ? "kelola" : hal;
+    const aktif = ["pengguna", "naik-kelas", "cadangan"].includes(hal) ? "kelola" : ["peringkat", "kartu"].includes(hal) ? "beranda" : hal;
     nav.style.gridTemplateColumns = `repeat(${m.length},minmax(0,1fr))`;
     nav.innerHTML = m.map(([k, l]) => `<a href="#/${k}"${k === aktif ? ' aria-current="page"' : ""}>
       <svg viewBox="0 0 24 24" aria-hidden="true">${IKON[k]}</svg>${l}</a>`).join("");
@@ -188,7 +219,7 @@
     if (!pengguna.peran) return halamanBelumTerdaftar();
     view.innerHTML = KERANGKA;
     try {
-      if (pengguna.peran === "siswa") { $("#nav").hidden = true; return await halamanSiswa(); }
+      if (pengguna.peran === "siswa") { $("#nav").hidden = true; return hal === "peringkat" ? await halamanPeringkat() : await halamanSiswa(); }
       gambarNav(hal || "beranda");
       const admin = pengguna.peran === "admin";
       const id = param ? decodeURIComponent(param) : "";
@@ -203,6 +234,10 @@
         else if (id) await halamanUbahPengguna(id);
         else await halamanPengguna();
       }
+      else if (hal === "peringkat") await halamanPeringkat();
+      else if (hal === "kartu") await halamanKartu();
+      else if (hal === "naik-kelas" && admin) await halamanNaikKelas();
+      else if (hal === "cadangan" && admin) await halamanCadangan();
       else if (hal === "kelola") await halamanKelola();
       else await halamanBeranda();
     } catch (e) { tampilError(e); }
@@ -334,6 +369,12 @@
         </div>
       </section>
       ${kartuLevel(s.total_kg)}
+      ${kartuDampak(riwayat.filter((r) => r.tipe === "setor"), "Dampakmu bagi bumi")}
+      <div class="pintasan">
+        <a href="#/peringkat"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.peringkat}</svg><span><b>Peringkat</b><small>Siapa paling rajin?</small></span></a>
+        <button type="button" id="kartu-saya" aria-expanded="false" aria-controls="qr-saya"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.kartu}</svg><span><b>Kartu saya</b><small>QR untuk menyetor</small></span></button>
+      </div>
+      <section class="card qr-saya" id="qr-saya" hidden aria-label="Kartu QR saya"></section>
       <button class="btn btn-garis" id="unduh-buku" type="button">${IKON_UNDUH} Unduh Buku Tabungan (PDF)</button>
       <section class="list" aria-label="Riwayat"><h2>Riwayat</h2>
         ${riwayat.length ? riwayat.map((r) => barisTransaksi(r, false)).join("") : `<div class="kosong">Belum ada setoran. Ayo mulai menabung sampah!</div>`}
@@ -343,8 +384,184 @@
       <button class="btn btn-garis" id="keluar" type="button">Keluar</button>`);
     pasangLevel(s.total_kg);
     pasangFormSandi();
+    $("#kartu-saya").onclick = async (e) => {
+      const b = e.currentTarget, kotak = $("#qr-saya"), buka = kotak.hidden;
+      if (buka && !kotak.innerHTML) {
+        try {
+          await siapQr();
+          kotak.innerHTML = s.nis ? `<div class="qr-besar">${window.Laporan.svgQr(s.nis, "Kode QR kartu " + s.nama)}</div>
+            <div class="qr-teks"><b>${esc(s.nama)}</b><span>Kelas ${esc(s.kelas)} · NIS ${esc(s.nis)}</span>
+            <small>Tunjukkan QR ini ke petugas saat menyetor. Petugas memindainya dari menu Setor.</small></div>`
+            : `<div class="kosong">Akunmu belum punya NIS. Hubungi admin bank sampah.</div>`;
+        } catch (x) { toast(x.message, true); return; }
+      }
+      kotak.hidden = !buka; b.setAttribute("aria-expanded", String(buka));
+      if (buka) kotak.scrollIntoView({ behavior: kurangGerak() ? "auto" : "smooth", block: "nearest" });
+    };
     $("#unduh-buku").onclick = () => unduhBuku(s, riwayat);
     $("#keluar").onclick = keluar;
+  }
+
+  // ------------------------------------------------------------ dampak lingkungan
+  function kartuDampak(daftarSetor, judul) {
+    const d = window.Laporan.dampak(daftarSetor);
+    if (!(d.kg > 0)) return "";
+    const isi = [[`${fmtAngka(d.co2, d.co2 < 10 ? 1 : 0)} kg`, "emisi CO₂ dicegah"]];
+    if (d.botol >= 1) isi.push([fmtAngka(d.botol), "botol plastik didaur ulang"]);
+    if (d.pohon >= 0.05) isi.push([fmtAngka(d.pohon, 1), "pohon terselamatkan"]);
+    return `<section class="card" aria-label="${esc(judul)}"><h2>${esc(judul)}</h2>
+      <div class="dampak-grid">${isi.map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join("")}</div>
+      <p class="small muted" style="margin:0">Angka perkiraan dari jenis dan berat sampah yang disetor.</p></section>`;
+  }
+
+  // ------------------------------------------------------------ papan peringkat
+  const PERIODE_PERINGKAT = { bulan: "Bulan ini", tahun: "Tahun ini", semua: "Semua waktu" };
+  async function halamanPeringkat() {
+    const now = new Date(), siswa = pengguna.peran === "siswa";
+    let periode = sessionGet("periodePeringkat") || "bulan";
+    if (!PERIODE_PERINGKAT[periode]) periode = "bulan";
+    const dari = periode === "bulan" ? awalBulan(now) : periode === "tahun" ? new Date(now.getFullYear(), 0, 1) : new Date(2000, 0, 1);
+    const sampai = periode === "bulan" ? awalBulanBerikut(now) : periode === "tahun" ? new Date(now.getFullYear() + 1, 0, 1) : new Date(now.getTime() + 864e5);
+    const p = await api.peringkat(dari, sampai);
+    const label = periode === "bulan" ? now.toLocaleDateString("id-ID", { month: "long", year: "numeric" }) : periode === "tahun" ? "Tahun " + now.getFullYear() : "Sejak awal";
+    const maksKelas = p.kelas.length ? p.kelas[0].kg : 1;
+    tampil(`${siswa ? `<a href="#/beranda" class="btn-teks" style="align-self:flex-start;display:flex;align-items:center">‹ Kembali</a>` : ""}
+      ${kepala("Papan peringkat", "Pahlawan sampah", label + " · berdasarkan berat sampah")}
+      <div class="segmen" role="group" aria-label="Periode">
+        ${Object.keys(PERIODE_PERINGKAT).map((k) => `<button type="button" data-periode="${k}" aria-pressed="${k === periode}">${PERIODE_PERINGKAT[k]}</button>`).join("")}
+      </div>
+      ${siswa ? `<section class="hero peringkat-saya" aria-label="Peringkatmu">${p.saya
+        ? `<div><div class="label">Peringkatmu</div><div class="big">#${p.saya.peringkat}</div></div>
+           <div class="label">dari ${p.peserta} penabung · ${esc(kg(p.saya.kg))} sampah</div>`
+        : `<div><div class="label">Peringkatmu</div><div class="big">–</div></div><div class="label">Belum ada setoran pada periode ini. Ayo setor sampah!</div>`}</section>` : ""}
+      ${p.siswa.length ? `
+      <section class="list" aria-label="Siswa teratas"><h2>Siswa teratas</h2>
+        ${p.siswa.map((x) => `<div class="row peringkat-baris"><span class="medali${x.peringkat <= 3 ? " m" + x.peringkat : ""}" aria-label="Peringkat ${x.peringkat}">${x.peringkat}</span>
+          <div class="kiri"><div class="nama">${esc(x.nama)}</div><div class="ket">Kelas ${esc(x.kelas)}</div></div>
+          <div class="kanan">${esc(kg(x.kg))}</div></div>`).join("")}
+      </section>
+      <section class="card"><h2>Kelas teratas</h2>
+        ${p.kelas.map((k, i) => `<div class="bar-item"><div class="atas"><b>Kelas ${esc(k.kelas)}</b><span class="muted">${esc(kg(k.kg))} · ${k.siswa} siswa</span></div>
+          <div class="bar"><i style="width:${Math.max(3, Math.round(k.kg / maksKelas * 100))}%${i === 0 ? ";background:var(--kuning)" : ""}"></i></div></div>`).join("")}
+      </section>` : `<div class="kosong">Belum ada setoran pada periode ini.</div>`}`);
+    $$("[data-periode]").forEach((b) => b.onclick = () => { sessionSet("periodePeringkat", b.dataset.periode); route(); });
+  }
+
+  // ------------------------------------------------------------ kartu QR
+  async function unduhKartu(daftar, namaBerkas, judul) {
+    await Promise.all([siapQr(), window.Laporan.siapkan()]);
+    window.Laporan.unduh(window.Laporan.pdfKartu(daftar, CFG, judul), namaBerkas);
+  }
+  const namaFile = (s) => String(s).replace(/[^\w]+/g, "-").replace(/^-|-$/g, "");
+  async function halamanKartu() {
+    const daftar = (await api.saldo()).filter((s) => s.nis);
+    const kelas = Array.from(new Set(daftar.map((s) => s.kelas))).sort((a, b) => a.localeCompare(b, "id", { numeric: true }));
+    const pilihan = sessionGet("kelasKartu") || "";
+    tampil(`${kepala("Kartu siswa", "Kartu QR bank sampah", "Petugas cukup memindai kartu, tanpa mengetik nama.")}
+      <section class="card"><h2>Cetak kartu</h2>
+        <p class="small muted" style="margin:0">Satu halaman A4 berisi 8 kartu seukuran KTP. Cetak, gunting, lalu bagikan ke siswa. Siswa juga bisa menunjukkan QR dari menu <b>Kartu saya</b> di akunnya.</p>
+        <div class="field"><label for="pilih-kelas">Kelas</label>
+          <select class="input" id="pilih-kelas">
+            <option value="">Semua kelas (${daftar.length} siswa)</option>
+            ${kelas.map((k) => `<option value="${esc(k)}"${k === pilihan ? " selected" : ""}>Kelas ${esc(k)} (${daftar.filter((s) => s.kelas === k).length} siswa)</option>`).join("")}
+          </select></div>
+        <button class="btn btn-hijau" id="unduh-kartu" type="button" ${daftar.length ? "" : "disabled"}>${IKON_UNDUH} Unduh Kartu (PDF)</button>
+      </section>
+      <section class="card"><h2>Cara memindai</h2>
+        <ol class="langkah">
+          <li>Buka menu <b>Setor</b> (atau <b>Tarik</b> untuk admin).</li>
+          <li>Ketuk tombol <b>Pindai</b> di samping kolom nama siswa, lalu izinkan kamera.</li>
+          <li>Arahkan kamera ke QR. Nama siswa langsung terpilih.</li>
+        </ol></section>
+      ${daftar.length ? "" : `<div class="kosong">Belum ada siswa ber-NIS.</div>`}`);
+    $("#pilih-kelas").onchange = (e) => sessionSet("kelasKartu", e.target.value);
+    $("#unduh-kartu").onclick = async (e) => {
+      const tombol = e.currentTarget;
+      const k = $("#pilih-kelas").value, isi = daftar.filter((s) => !k || s.kelas === k).sort((a, b) => a.kelas.localeCompare(b.kelas, "id", { numeric: true }) || a.nama.localeCompare(b.nama, "id"));
+      sibuk(tombol, true, "Membuat kartu…");
+      try {
+        await unduhKartu(isi, `Kartu-Bank-Sampah-${k ? "Kelas-" + namaFile(k) : "Semua-Kelas"}.pdf`, `Kartu Bank Sampah · ${k ? "Kelas " + k : "Semua kelas"}`);
+        toast(`${isi.length} kartu diunduh`);
+      } catch (x) { toast("Gagal membuat kartu: " + x.message, true); }
+      finally { sibuk(tombol, false); }
+    };
+  }
+
+  // Pindai QR kartu siswa dengan kamera. pilih(s) dipanggil bila cocok.
+  async function pindaiKartu(daftar, pilih) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast("Kamera tidak tersedia di browser ini. Ketik nama siswa saja.", true); return;
+    }
+    const el = document.createElement("div");
+    el.className = "pindai"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Pindai kartu siswa");
+    el.innerHTML = `<div class="pindai-kotak"><video playsinline muted></video><i class="pindai-bingkai" aria-hidden="true"></i></div>
+      <p class="pindai-teks" aria-live="polite">Membuka kamera…</p>
+      <button type="button" class="btn btn-garis">Tutup</button>`;
+    document.body.appendChild(el);
+    const video = el.querySelector("video"), info = el.querySelector(".pindai-teks"), tombolTutup = el.querySelector("button");
+    let aliran = null, jalan = true, waktu = null;
+    const tombolEsc = (e) => { if (e.key === "Escape") tutup(); };
+    function tutup() {
+      jalan = false; clearTimeout(waktu);
+      if (aliran) aliran.getTracks().forEach((t) => t.stop());
+      document.removeEventListener("keydown", tombolEsc); el.remove();
+    }
+    document.addEventListener("keydown", tombolEsc);
+    tombolTutup.onclick = tutup; tombolTutup.focus();
+    try {
+      aliran = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    } catch (e) {
+      tutup();
+      toast(e && e.name === "NotAllowedError" ? "Izin kamera ditolak. Izinkan kamera untuk situs ini di pengaturan browser, atau ketik nama siswa."
+        : "Kamera tidak bisa dibuka. Ketik nama siswa saja.", true);
+      return;
+    }
+    if (!jalan) { aliran.getTracks().forEach((t) => t.stop()); return; }
+    video.srcObject = aliran;
+    try { await video.play(); } catch (e) { /* diputar otomatis saat siap */ }
+    let detektor = null;
+    try {
+      if ("BarcodeDetector" in window && (await window.BarcodeDetector.getSupportedFormats()).includes("qr_code")) detektor = new window.BarcodeDetector({ formats: ["qr_code"] });
+    } catch (e) { detektor = null; }
+    if (!detektor) {
+      try { await muatSkrip("vendor/jsQR.js"); } catch (e) { tutup(); toast(e.message, true); return; }
+    }
+    if (!jalan) return;
+    info.textContent = "Arahkan kamera ke QR pada kartu siswa.";
+    const kanvas = document.createElement("canvas"), g = kanvas.getContext("2d", { willReadFrequently: true });
+    const AWALAN = window.Laporan.AWALAN_QR;
+    let pesanTerakhir = "";
+    const ulang = () => { if (jalan) waktu = setTimeout(putar, 140); };
+    async function putar() {
+      if (!jalan) return;
+      let teks = null;
+      if (video.readyState >= 2 && video.videoWidth) {
+        try {
+          if (detektor) { const h = await detektor.detect(video); if (h && h.length) teks = h[0].rawValue; }
+          else {
+            const sk = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+            kanvas.width = Math.round(video.videoWidth * sk); kanvas.height = Math.round(video.videoHeight * sk);
+            g.drawImage(video, 0, 0, kanvas.width, kanvas.height);
+            const d = g.getImageData(0, 0, kanvas.width, kanvas.height);
+            const h = window.jsQR(d.data, kanvas.width, kanvas.height, { inversionAttempts: "dontInvert" });
+            if (h) teks = h.data;
+          }
+        } catch (e) { teks = null; }
+      }
+      if (!jalan) return;
+      if (teks) {
+        const nis = teks.indexOf(AWALAN) === 0 ? teks.slice(AWALAN.length).trim() : null;
+        const s = nis ? daftar.find((x) => String(x.nis) === nis) : null;
+        if (s) {
+          getar(40);
+          tutup(); pilih(s); toast(`${s.nama} dipilih`); return;
+        }
+        const pesan = nis ? `Kartu NIS ${nis} tidak terdaftar sebagai siswa aktif.` : "Ini bukan kartu bank sampah.";
+        if (pesan !== pesanTerakhir) { pesanTerakhir = pesan; info.textContent = pesan; info.classList.add("salah"); }
+      }
+      ulang();
+    }
+    putar();
   }
 
   // ------------------------------------------------------------ beranda
@@ -372,12 +589,14 @@
         ${admin ? `<a class="btn btn-garis" href="#/tarik">Tarik Saldo</a>` : `<a class="btn btn-garis" href="#/saldo">Lihat Saldo</a>`}
       </div>
       <div class="pintasan">
-        <a href="#/rekap"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.rekap}</svg><span><b>Rekap & laporan</b><small>PDF dan Excel</small></span></a>
-        ${admin ? `<a href="#/pengguna"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.kelola}</svg><span><b>Kelola pengguna</b><small>Admin, petugas, siswa</small></span></a>`
-          : `<a href="#/saldo"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.saldo}</svg><span><b>Saldo siswa</b><small>Cari dan lihat riwayat</small></span></a>`}
+        <a href="#/rekap"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.rekap}</svg><span><b>Laporan</b><small>Rekap, PDF, Excel</small></span></a>
+        ${admin ? `<a href="#/pengguna"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.kelola}</svg><span><b>Pengguna</b><small>Admin, petugas, siswa</small></span></a>`
+          : `<a href="#/saldo"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.saldo}</svg><span><b>Saldo siswa</b><small>Cari &amp; lihat riwayat</small></span></a>`}
+        <a href="#/peringkat"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.peringkat}</svg><span><b>Peringkat</b><small>Siswa &amp; kelas teratas</small></span></a>
+        <a href="#/kartu"><svg viewBox="0 0 24 24" aria-hidden="true">${IKON.kartu}</svg><span><b>Kartu QR</b><small>Cetak kartu siswa</small></span></a>
       </div>
       <section class="list" aria-label="Setoran terbaru"><h2>Setoran terbaru</h2>
-        ${terbaru.length ? terbaru.map((r) => barisTransaksi(r, true, admin)).join("") : `<div class="kosong">Belum ada setoran. Mulai dari menu Setor.</div>`}
+        ${terbaru.length ? terbaru.map((r) => barisTransaksi(r, true, admin, true)).join("") : `<div class="kosong">Belum ada setoran. Mulai dari menu Setor.</div>`}
       </section>`);
     if (admin) pasangBatal(view);
   }
@@ -407,7 +626,9 @@
         <div class="field">
           <label for="cari-siswa">Nama siswa</label>
           <div id="siswa-terpilih"></div>
-          <input class="input" id="cari-siswa" type="search" placeholder="Ketik nama, kelas, atau NIS" autocomplete="off">
+          <div class="cari-pindai" id="blok-cari">
+            <input class="input" id="cari-siswa" type="search" placeholder="Ketik nama, kelas, atau NIS" autocomplete="off">
+            <button type="button" class="btn-pindai" id="pindai" aria-label="Pindai kartu QR siswa">${IKON_KAMERA}<span>Pindai</span></button></div>
           <div class="list" id="hasil-siswa"></div>
         </div>
         <div class="field"><div class="lbl" id="lbl-jenis">Jenis sampah</div>
@@ -428,11 +649,12 @@
       $("#siswa-terpilih").innerHTML = pilihSiswa ? `<div class="terpilih"><div><b>${esc(pilihSiswa.nama)}</b>
         <div class="small muted">Kelas ${esc(pilihSiswa.kelas)} · saldo ${esc(rupiah(pilihSiswa.saldo))}</div></div>
         <button type="button" class="btn-teks" id="ganti-siswa">Ganti</button></div>` : "";
-      cari.hidden = !!pilihSiswa;
+      $("#blok-cari").hidden = !!pilihSiswa;
       $("#hasil-siswa").innerHTML = "";
       if (pilihSiswa) $("#ganti-siswa").onclick = () => { pilihSiswa = null; gambarSiswa(); cari.value = ""; cari.focus(); };
     }
     pasangPencarian(cari, $("#hasil-siswa"), daftar, (s) => { pilihSiswa = s; gambarSiswa(); $("#berat").focus(); }, false);
+    $("#pindai").onclick = () => pindaiKartu(daftar, (s) => { pilihSiswa = s; gambarSiswa(); });
     function hitung() {
       const b = angka($("#berat").value);
       const j = jenis.find((x) => x.id === pilihJenis);
@@ -476,16 +698,18 @@
       ${ambilKilat()}
       <div id="isi-tarik"></div>
       <section class="list" aria-label="Penarikan terakhir"><h2>Penarikan terakhir</h2>
-        ${terakhir.length ? terakhir.map((r) => barisTransaksi(r, true)).join("") : `<div class="kosong">Belum ada penarikan.</div>`}
+        ${terakhir.length ? terakhir.map((r) => barisTransaksi(r, true, true, true)).join("") : `<div class="kosong">Belum ada penarikan.</div>`}
       </section>`);
 
     function render() {
       const isi = $("#isi-tarik");
       if (!pilih) {
         isi.innerHTML = `<div class="card"><div class="field"><label for="cari-tarik">Pilih siswa</label>
-          <input class="input" id="cari-tarik" type="search" placeholder="Ketik nama, kelas, atau NIS" autocomplete="off"></div>
+          <div class="cari-pindai"><input class="input" id="cari-tarik" type="search" placeholder="Ketik nama, kelas, atau NIS" autocomplete="off">
+            <button type="button" class="btn-pindai" id="pindai" aria-label="Pindai kartu QR siswa">${IKON_KAMERA}<span>Pindai</span></button></div></div>
           <div class="list" id="hasil-tarik"></div></div>`;
         pasangPencarian($("#cari-tarik"), $("#hasil-tarik"), daftar, (s) => { pilih = s; render(); }, true);
+        $("#pindai").onclick = () => pindaiKartu(daftar, (s) => { pilih = s; render(); });
         return;
       }
       const cepat = [5000, 10000, 20000, 50000].filter((v) => v < pilih.saldo);
@@ -549,6 +773,7 @@
       };
     }
     render();
+    pasangBatal(view);
   }
 
   // ------------------------------------------------------------ saldo
@@ -591,11 +816,21 @@
         <a class="btn btn-utama" href="#/setor/${encodeURIComponent(s.siswa_id)}">Setor</a>
         ${admin ? `<a class="btn btn-garis" href="#/tarik/${encodeURIComponent(s.siswa_id)}">Tarik Saldo</a>` : ""}
       </div>
-      <button class="btn btn-garis" id="unduh-buku" type="button">${IKON_UNDUH} Unduh Buku Tabungan (PDF)</button>
+      <div class="grid2">
+        <button class="btn btn-garis" id="unduh-buku" type="button" aria-label="Unduh buku tabungan (PDF)">Buku Tabungan</button>
+        <button class="btn btn-garis" id="unduh-kartu" type="button" aria-label="Unduh kartu QR (PDF)" ${s.nis ? "" : "disabled"}>Kartu QR</button>
+      </div>
       <section class="list"><h2>Riwayat</h2>
-        ${riwayat.length ? riwayat.map((r) => barisTransaksi(r, false, admin)).join("") : `<div class="kosong">Belum ada transaksi.</div>`}
+        ${riwayat.length ? riwayat.map((r) => barisTransaksi(r, false, admin, true)).join("") : `<div class="kosong">Belum ada transaksi.</div>`}
       </section>`);
     $("#unduh-buku").onclick = () => unduhBuku(s, riwayat);
+    $("#unduh-kartu").onclick = async (e) => {
+      const tombol = e.currentTarget;
+      sibuk(tombol, true, "Membuat…");
+      try { await unduhKartu([s], `Kartu-Bank-Sampah-${namaFile(s.nama)}.pdf`, `Kartu Bank Sampah · ${s.nama}`); toast("Kartu QR diunduh"); }
+      catch (x) { toast("Gagal membuat kartu: " + x.message, true); }
+      finally { sibuk(tombol, false); }
+    };
     if (admin) pasangBatal(view);
   }
 
@@ -654,6 +889,7 @@
           <button type="button" class="unduh" data-unduh="xlsx">${IKON_BERKAS.xlsx}<span><b>Excel</b><small>4 lembar, siap diolah &amp; dicetak</small></span></button>
         </div></section>
       ${setoran.length ? `
+      ${kartuDampak(lap.perJenis, "Dampak lingkungan " + lap.periode)}
       <section class="card"><h2>Per minggu</h2><p class="small muted" style="margin:0">Ketuk batang untuk melihat rinciannya.</p>
         <div class="kolom-grafik" role="group" aria-label="Berat sampah per minggu">
           ${lap.mingguan.map((m, i) => `<button type="button" class="kolom${i === mgSibuk ? " sibuk" : ""}" data-mg="${i}" aria-pressed="${i === mgSibuk}" aria-label="${esc(m.label + ", " + kg(m.kg))}">
@@ -913,13 +1149,147 @@
     };
   }
 
+  // ------------------------------------------------------------ naik kelas (admin)
+  // Usulan otomatis: X-2 -> XI-2, XI-2 -> XII-2, XII-2 -> LULUS <tahun>.
+  function usulKelas(k) {
+    const m = /^(XII|XI|X|12|11|10)(?![A-Z0-9])(.*)$/i.exec(String(k).trim());
+    if (!m) return "";
+    const naik = { X: "XI", XI: "XII", "10": "11", "11": "12" }[m[1].toUpperCase()];
+    return naik ? naik + m[2] : "LULUS " + new Date().getFullYear();
+  }
+  async function halamanNaikKelas() {
+    const daftar = await api.saldo();
+    const hitung = new Map();
+    daftar.forEach((s) => hitung.set(s.kelas, (hitung.get(s.kelas) || 0) + 1));
+    const kelas = Array.from(hitung.keys()).sort((a, b) => a.localeCompare(b, "id", { numeric: true }));
+    tampil(`<a href="#/kelola" class="btn-teks" style="align-self:flex-start;display:flex;align-items:center">‹ Kelola</a>
+      ${kepala("Naik kelas", "Naik kelas massal", "Ubah kelas semua siswa sekaligus di awal tahun ajaran.")}
+      ${kelas.length ? `<form class="card" id="form-naik" novalidate>
+        <p class="small muted" style="margin:0">Kelas baru sudah diisi otomatis; periksa dan ubah bila perlu. <b>Kosongkan</b> kelas yang tidak berubah. Siswa kelas XII ditandai <b>LULUS</b>; saldonya tetap ada sampai ditarik. Cadangan data dibuat otomatis sebelum perubahan disimpan.</p>
+        <div class="naik-daftar">
+          ${kelas.map((k, i) => `<div class="naik-baris"><div class="naik-lama"><b>${esc(k)}</b><small>${hitung.get(k)} siswa</small></div>
+            <span class="panah" aria-hidden="true">→</span>
+            <input class="input" id="nk${i}" data-kelas="${esc(k)}" value="${esc(usulKelas(k))}" placeholder="Tetap" autocomplete="off" aria-label="Kelas baru untuk ${esc(k)}"></div>`).join("")}
+        </div>
+        <div class="pesan-error" id="err" role="alert"></div>
+        <div id="konf-naik"></div>
+        <button class="btn btn-hijau" type="submit" id="tombol-naik">Simpan Kenaikan Kelas</button>
+      </form>` : `<div class="kosong">Belum ada siswa.</div>`}`);
+    if (!kelas.length) return;
+    $$("[data-kelas]").forEach((inp) => inp.oninput = () => { $("#konf-naik").innerHTML = ""; $("#tombol-naik").hidden = false; $("#err").textContent = ""; });
+    $("#form-naik").onsubmit = (ev) => {
+      ev.preventDefault();
+      const err = $("#err"); err.textContent = "";
+      const peta = {}; let jumlah = 0; const contoh = [];
+      for (const inp of $$("[data-kelas]")) {
+        const lama = inp.dataset.kelas, baru = inp.value.trim().toUpperCase();
+        if (!baru || baru === lama) continue;
+        if (baru.length > 30) { err.textContent = `Kelas baru untuk ${lama} terlalu panjang (maksimal 30 karakter).`; return inp.focus(); }
+        peta[lama] = baru; jumlah += hitung.get(lama); if (contoh.length < 3) contoh.push(`${lama} → ${baru}`);
+      }
+      if (!jumlah) { err.textContent = "Belum ada kelas yang diubah."; return; }
+      $("#tombol-naik").hidden = true;
+      $("#konf-naik").innerHTML = `<div class="konfirmasi" role="alertdialog" aria-labelledby="judul-naik">
+        <b id="judul-naik">Ubah kelas ${jumlah} siswa dari ${Object.keys(peta).length} kelas?</b>
+        <div class="small">${esc(contoh.join(", "))}${Object.keys(peta).length > 3 ? `, dan ${Object.keys(peta).length - 3} kelas lainnya` : ""}. Semua diubah sekaligus; cadangan data dibuat lebih dulu.</div>
+        <div class="grid2"><button type="button" class="btn btn-garis" id="naik-batal">Batal</button>
+          <button type="button" class="btn btn-hijau" id="naik-ya">Ya, simpan</button></div></div>`;
+      $("#naik-ya").focus();
+      $("#naik-batal").onclick = () => { $("#konf-naik").innerHTML = ""; $("#tombol-naik").hidden = false; };
+      $("#naik-ya").onclick = async (e) => {
+        sibuk(e.target, true, "Menyimpan…"); $("#naik-batal").disabled = true;
+        try {
+          const n = await api.naikKelas(peta);
+          kilat = `Kelas ${n} siswa diperbarui. Cadangan sebelum perubahan tersimpan di menu Cadangan data.`;
+          pindah("#/kelola");
+        } catch (x) { err.textContent = x.message; $("#konf-naik").innerHTML = ""; $("#tombol-naik").hidden = false; }
+      };
+    };
+  }
+
+  // ------------------------------------------------------------ cadangan (admin)
+  const NAMA_CADANGAN = { mingguan: "Cadangan mingguan", manual: "Cadangan manual", "naik-kelas": "Sebelum naik kelas", "hapus-siswa": "Siswa dihapus" };
+  const tglJam = (d) => new Date(d).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  async function halamanCadangan() {
+    const daftar = await api.daftarCadangan();
+    const penuh = daftar.filter((c) => c.jenis !== "hapus-siswa"), siswa = daftar.filter((c) => c.jenis === "hapus-siswa");
+    const ringkas = (c) => { const r = c.ringkas || {}; return `${fmtAngka(r.siswa)} siswa · ${fmtAngka(r.setoran)} setoran · ${fmtAngka(r.penarikan)} penarikan`; };
+    tampil(`<a href="#/kelola" class="btn-teks" style="align-self:flex-start;display:flex;align-items:center">‹ Kelola</a>
+      ${kepala("Cadangan data", "Cadangan & pemulihan", "Salinan otomatis setiap Senin dini hari.")}
+      ${ambilKilat()}
+      <section class="card"><h2>Buat cadangan</h2>
+        <p class="small muted" style="margin:0">Cadangan menyimpan salinan seluruh siswa, setoran, dan penarikan di database. Unduh sebagai Excel untuk disimpan di komputer sekolah. Disimpan 4 cadangan mingguan dan 5 cadangan manual terakhir.</p>
+        <button class="btn btn-hijau" id="buat-cadangan" type="button">Buat Cadangan Sekarang</button></section>
+      <section class="list" aria-label="Cadangan lengkap"><h2>Cadangan lengkap</h2>
+        ${penuh.length ? penuh.map((c) => `<div class="row"><div class="kiri"><div class="nama">${esc(NAMA_CADANGAN[c.jenis] || c.jenis)}</div>
+          <div class="ket">${esc(tglJam(c.dibuat_pada))} · ${esc(ringkas(c))}</div></div>
+          <button type="button" class="btn-kecil" data-unduh-cadangan="${c.id}" aria-label="Unduh Excel ${esc(NAMA_CADANGAN[c.jenis] || c.jenis)} ${esc(tglJam(c.dibuat_pada))}">${IKON_UNDUH} Excel</button></div>`).join("")
+          : `<div class="kosong">Belum ada cadangan. Cadangan otomatis pertama dibuat Senin dini hari, atau ketuk Buat Cadangan Sekarang.</div>`}
+      </section>
+      <section class="list" aria-label="Siswa yang dihapus"><h2>Siswa yang dihapus</h2>
+        <p class="small muted" style="margin:0 0 4px">Data siswa yang akunnya dihapus disimpan di sini dan bisa dipulihkan beserta seluruh riwayatnya.</p>
+        ${siswa.length ? siswa.map((c) => `<div class="row baris-cadangan"><div class="kiri"><div class="nama">${esc(c.keterangan || "Siswa")}</div>
+          <div class="ket">Dihapus ${esc(tglJam(c.dibuat_pada))} · ${fmtAngka((c.ringkas || {}).setoran)} setoran · saldo ${esc(rupiah((c.ringkas || {}).saldo))}</div></div>
+          <div class="aksi-cadangan">
+            <button type="button" class="btn-kecil" data-unduh-cadangan="${c.id}" aria-label="Unduh Excel data ${esc(c.keterangan || "siswa")}">${IKON_UNDUH} Excel</button>
+            ${c.dipulihkan_pada ? `<span class="tanda-pulih">Sudah dipulihkan</span>`
+              : `<button type="button" class="btn-kecil hijau" data-pulihkan="${c.id}" data-nama="${esc(c.keterangan || "siswa ini")}">Pulihkan</button>`}
+          </div></div>`).join("")
+          : `<div class="kosong">Belum ada siswa yang dihapus.</div>`}
+      </section>`);
+    $("#buat-cadangan").onclick = async (e) => {
+      const tombol = e.currentTarget;
+      sibuk(tombol, true, "Membuat cadangan…");
+      try { await api.buatCadangan(); kilat = "Cadangan dibuat. Unduh Excel-nya untuk disimpan di komputer sekolah."; route(); }
+      catch (x) { toast(x.message, true); sibuk(tombol, false); }
+    };
+    $$("[data-unduh-cadangan]").forEach((b) => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const [c, jenis] = await Promise.all([api.isiCadangan(Number(b.dataset.unduhCadangan)), api.jenis(), window.Laporan.siapkan()]);
+        const w = new Date(c.dibuat_pada), dua = (n) => String(n).padStart(2, "0");
+        const nama = `Cadangan-Bank-Sampah-${w.getFullYear()}-${dua(w.getMonth() + 1)}-${dua(w.getDate())}-${dua(w.getHours())}${dua(w.getMinutes())}${c.jenis === "hapus-siswa" ? "-" + namaFile((c.keterangan || "siswa").split(" · ")[0]) : ""}.xlsx`;
+        window.Laporan.unduh(window.Laporan.excelCadangan(c, CFG, jenis), nama);
+        toast("Cadangan diunduh");
+      } catch (x) { toast("Gagal mengunduh cadangan: " + x.message, true); }
+      finally { b.disabled = false; }
+    });
+    $$("[data-pulihkan]").forEach((b) => b.onclick = () => {
+      $$(".konfirmasi.konf-pulih").forEach((x) => x.remove());
+      const k = document.createElement("div");
+      k.className = "konfirmasi konf-pulih"; k.setAttribute("role", "alertdialog");
+      k.innerHTML = `<b>Pulihkan data ${esc(b.dataset.nama)}?</b>
+        <div class="small">Siswa, riwayat setoran, penarikan, dan saldonya kembali seperti sebelum dihapus. Akun login tidak ikut pulih: setelah ini buat akun dengan NIS yang sama di menu Kelola pengguna.</div>
+        <div class="grid2"><button type="button" class="btn btn-garis" data-k="tidak">Batal</button>
+          <button type="button" class="btn btn-hijau" data-k="ya">Ya, pulihkan</button></div>`;
+      b.closest(".row").after(k);
+      k.querySelector('[data-k="tidak"]').focus();
+      k.querySelector('[data-k="tidak"]').onclick = () => k.remove();
+      k.querySelector('[data-k="ya"]').onclick = async (e) => {
+        sibuk(e.target, true, "Memulihkan…"); k.querySelector('[data-k="tidak"]').disabled = true;
+        try {
+          const r = await api.pulihkanSiswa(Number(b.dataset.pulihkan));
+          kilat = `Data ${r.nama} dipulihkan (${r.setoran} setoran, ${r.penarikan} penarikan). Buat akun dengan NIS ${r.nis} agar siswa bisa masuk lagi.`;
+          route();
+        } catch (x) { toast(x.message, true); k.remove(); }
+      };
+    });
+  }
+
   // ------------------------------------------------------------ kelola / akun
   async function halamanKelola() {
     const admin = pengguna.peran === "admin";
     const jenis = await api.jenis();
+    const tautan = (h, ikon, nama, ket) => `<a class="row tautan" href="${h}"><svg viewBox="0 0 24 24" aria-hidden="true">${ikon}</svg><span class="kiri"><span class="nama">${nama}</span>
+        <span class="ket">${ket}</span></span><span class="kanan" aria-hidden="true">›</span></a>`;
     tampil(`${kepala(admin ? "Kelola" : "Akun", admin ? "Pengaturan bank sampah" : "Akun saya", pengguna.nama + " · " + NAMA_PERAN[pengguna.peran])}
-      ${admin ? `<a class="row" href="#/pengguna"><span class="kiri"><span class="nama">Kelola pengguna</span>
-        <span class="ket">Tambah, ubah, hapus akun admin, petugas, dan siswa</span></span><span class="kanan" aria-hidden="true">›</span></a>` : ""}
+      ${ambilKilat()}
+      ${admin ? `<div class="list">
+        ${tautan("#/pengguna", IKON.kelola, "Kelola pengguna", "Tambah, ubah, hapus akun admin, petugas, dan siswa")}
+        ${tautan("#/naik-kelas", IKON.naik, "Naik kelas", "Ubah kelas semua siswa sekaligus di awal tahun ajaran")}
+        ${tautan("#/cadangan", IKON.cadangan, "Cadangan data", "Salinan otomatis mingguan dan pulihkan siswa terhapus")}
+        ${tautan("#/kartu", IKON.kartu, "Kartu QR siswa", "Cetak kartu untuk dipindai saat menyetor")}
+      </div>` : ""}
       <form class="card" id="form-harga" novalidate>
         <h2>Harga sampah per kg</h2>
         <p class="small muted" style="margin:0">${admin ? "Harga baru hanya berlaku untuk setoran berikutnya." : "Hanya admin yang bisa mengubah harga."}</p>

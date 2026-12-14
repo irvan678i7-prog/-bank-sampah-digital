@@ -1,8 +1,9 @@
 // Service worker: menyimpan tampilan aplikasi supaya cepat dibuka.
 // Data (Supabase) selalu diambil langsung dari internet.
-const CACHE = "bank-sampah-v7";
+const CACHE = "bank-sampah-v8";
 const FILE = ["./", "index.html", "styles.css", "app.js", "data.js", "huruf.js", "laporan.js", "config.js",
-  "manifest.webmanifest", "icons/logo-sekolah.png", "icons/favicon-64.png", "icons/icon-192.png"];
+  "manifest.webmanifest", "icons/logo-sekolah.png", "icons/favicon-64.png", "icons/icon-192.png",
+  "vendor/qrcode.js", "vendor/jsQR.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILE)).then(() => self.skipWaiting()));

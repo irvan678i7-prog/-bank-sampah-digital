@@ -1,4 +1,4 @@
-# Panduan Setup Bank Sampah Digital — SMA Muhammadiyah Al-Ghifari (versi 3)
+# Panduan Setup Bank Sampah Digital — SMA Muhammadiyah Al-Ghifari (versi 6)
 
 Aplikasi ini terdiri dari tiga bagian, semuanya memakai layanan gratis:
 
@@ -42,7 +42,7 @@ Semua orang masuk lewat **satu halaman login** dengan satu kolom **NIS atau emai
 1. Buka **SQL Editor** → **New query**.
 2. Salin seluruh isi `supabase/schema.sql`, tempel, klik **Run**. Harus muncul *Success*.
 
-> Database sudah memakai `schema.sql` versi lama? Jalankan berkas pembaruan yang sesuai secara berurutan (`pembaruan-v3.sql`, `pembaruan-v4.sql`, lalu `pembaruan-v5.sql`). Data tidak berubah.
+> Database sudah memakai `schema.sql` versi lama? Jalankan berkas pembaruan yang sesuai secara berurutan (`pembaruan-v3.sql`, `pembaruan-v4.sql`, `pembaruan-v5.sql`, lalu `pembaruan-v6.sql`). Data tidak berubah.
 >
 > Sudah pernah menjalankan `schema.sql` versi pertama? Jalankan dulu `supabase/reset.sql` (menghapus data lama), baru `schema.sql` yang baru.
 
@@ -117,20 +117,34 @@ Untuk memasang di HP: **Android (Chrome)** pilih menu ⋮ → **Tambahkan ke lay
 | Menu | Peran | Fungsi |
 |---|---|---|
 | **Beranda** | admin, petugas | Total sampah bulan ini, setoran terbaru, tombol cepat |
-| **Setor** | admin, petugas | Cari siswa, pilih jenis sampah, isi berat. Nilainya langsung masuk ke saldo |
-| **Tarik** | admin | Pilih siswa, isi jumlah (atau tombol cepat / Semua saldo), konfirmasi. **Saldo langsung berkurang** |
-| **Saldo** | admin, petugas | Daftar saldo semua siswa dan riwayat tiap siswa |
-| **Rekap & laporan** | admin, petugas | Grafik per minggu dan diagram donat jenis sampah (bisa diketuk), kelas paling aktif, sorotan, pindah bulan dengan tombol ‹ ›. **Unduh laporan PDF dan Excel** |
+| **Setor** | admin, petugas | Cari siswa **atau ketuk Pindai untuk memindai kartu QR siswa**, pilih jenis sampah, isi berat. Nilainya langsung masuk ke saldo |
+| **Tarik** | admin | Pilih siswa (ketik atau Pindai kartu), isi jumlah (atau tombol cepat / Semua saldo), konfirmasi. **Saldo langsung berkurang** |
+| **Saldo** | admin, petugas | Daftar saldo semua siswa, riwayat tiap siswa (dengan nama **petugas yang mencatat**), unduh buku tabungan dan kartu QR siswa |
+| **Rekap & laporan** | admin, petugas | Grafik per minggu dan diagram donat jenis sampah (bisa diketuk), kelas paling aktif, **dampak lingkungan**, sorotan, pindah bulan dengan tombol ‹ ›. **Unduh laporan PDF dan Excel** (rincian setoran/penarikan memuat kolom *Dicatat oleh*) |
 | **Kelola → Kelola pengguna** | admin | Tambah, ubah (nama, kelas, NIS, email, peran, kata sandi), hapus akun; impor siswa |
+| **Kelola → Naik kelas** | admin | Ubah kelas semua siswa sekaligus di awal tahun ajaran |
+| **Kelola → Cadangan data** | admin | Cadangan otomatis mingguan, buat cadangan manual, unduh Excel, **pulihkan siswa yang terhapus** |
+| **Peringkat** | semua | Papan peringkat siswa dan kelas paling rajin (bulan ini, tahun ini, semua waktu) |
+| **Kartu QR** | admin, petugas | Cetak kartu siswa ber-QR (8 kartu per A4), per kelas atau semua |
 | **Kelola / Akun** | semua staf | Harga sampah, ganti kata sandi, keluar |
-| **Halaman siswa** | siswa | Saldo, total kg, jumlah yang sudah ditarik, **level penabung** (Bibit → Tunas → Pohon Muda → Pohon Rindang → Penjaga Hutan), **unduh buku tabungan PDF**, riwayat, ganti kata sandi |
+| **Halaman siswa** | siswa | Saldo, total kg, jumlah yang sudah ditarik, **level penabung** (Bibit → Tunas → Pohon Muda → Pohon Rindang → Penjaga Hutan), **dampak lingkungan**, **papan peringkat**, **Kartu saya** (QR untuk menyetor), **unduh buku tabungan PDF**, riwayat, ganti kata sandi |
 
 **Cara kerja tarik saldo:** saldo dihitung dari total setoran dikurangi total penarikan. Setelah admin menekan **Ya, tarik**, penarikan tercatat dan saldo siswa langsung berkurang di semua layar, termasuk di akun siswa itu sendiri. Penarikan yang melebihi saldo otomatis ditolak oleh database.
 
 **Membatalkan setoran yang salah input (khusus admin):** buka **Saldo** → pilih siswa (atau daftar *Setoran terbaru* di Beranda) → ketuk ikon **tempat sampah** pada setoran itu → **Ya, batalkan**. Saldo siswa langsung berkurang. Setoran yang nilainya sudah ditarik tidak bisa dibatalkan, supaya saldo tidak minus.
 
+**Membatalkan penarikan yang salah input (khusus admin):** buka **Tarik** (daftar *Penarikan terakhir*) atau **Saldo** → pilih siswa → ketuk ikon **tempat sampah** pada penarikan itu → **Ya, batalkan**. Saldo siswa bertambah kembali. Kalau uangnya sudah diserahkan, minta dikembalikan dulu.
+
+**Kartu QR siswa:** buka **Kartu QR** di Beranda (atau Kelola) → pilih kelas → **Unduh Kartu (PDF)** → cetak dan gunting. Isi QR hanya NIS siswa (bukan kata sandi). Saat menyetor, petugas membuka **Setor** → **Pindai** → izinkan kamera → arahkan ke kartu; nama siswa langsung terpilih. Siswa yang lupa membawa kartu bisa menunjukkan QR dari menu **Kartu saya** di akunnya. Di HP Android (Chrome) pemindaian paling cepat; di iPhone dan laptop juga bisa, memakai pembaca QR bawaan aplikasi.
+
+**Naik kelas (awal tahun ajaran, khusus admin):** **Kelola → Naik kelas**. Kelas baru sudah diisi otomatis (X-2 → XI-2, XI-2 → XII-2, XII-2 → LULUS *tahun ini*); periksa, ubah atau kosongkan kelas yang tidak berubah, lalu **Simpan Kenaikan Kelas**. Semua kelas diganti sekaligus, dan cadangan data dibuat otomatis lebih dulu. Siswa yang lulus tetap terlihat (kelas *LULUS …*) sampai saldonya ditarik dan akunnya dihapus.
+
+**Dampak lingkungan:** perkiraan emisi CO₂ yang dicegah, jumlah botol plastik, dan pohon yang terselamatkan, dihitung dari jenis dan berat sampah (plastik 1,5 kg CO₂/kg dan ±40 botol/kg; kertas & kardus 1 kg CO₂/kg dan ±17 pohon/ton; logam 4 kg CO₂/kg). Tampil di akun siswa, layar Rekap, serta laporan PDF dan Excel. Ini angka perkiraan untuk edukasi, bukan hasil pengukuran.
+
+**Cadangan data:** database membuat cadangan lengkap otomatis **setiap Senin pukul 01.00 WIB** (disimpan 4 terakhir), sebelum naik kelas (3 terakhir), dan saat admin menekan **Buat Cadangan Sekarang** (5 terakhir). Buka **Kelola → Cadangan data** untuk mengunduh cadangan sebagai Excel; simpan sesekali di komputer sekolah atau Google Drive. Setiap kali akun siswa dihapus, datanya juga disalin ke daftar *Siswa yang dihapus* dan bisa dikembalikan dengan **Pulihkan**: siswa, riwayat setoran, penarikan, dan saldonya kembali persis seperti semula. Akun login tidak ikut pulih, jadi buat akun baru dengan NIS yang sama di **Kelola pengguna** (aplikasi otomatis menyambungkannya ke data lama).
+
 **Menghapus akun:**
-- Akun **siswa**: akun dan **seluruh datanya ikut terhapus permanen** (riwayat setoran, penarikan, dan saldo). Laporan bulan-bulan sebelumnya ikut berubah. Kalau siswa masih punya saldo, serahkan dulu uangnya lewat menu **Tarik** sebelum menghapus. Sebelum menghapus, unduh laporan Excel sebagai arsip bila perlu.
+- Akun **siswa**: akun dan **seluruh datanya ikut terhapus** dari aplikasi (riwayat setoran, penarikan, dan saldo). Laporan bulan-bulan sebelumnya ikut berubah. Kalau siswa masih punya saldo, serahkan dulu uangnya lewat menu **Tarik** sebelum menghapus. Salinan datanya tersimpan di **Kelola → Cadangan data → Siswa yang dihapus** dan bisa dipulihkan bila ternyata salah hapus.
 - Akun **admin/petugas**: hanya akunnya yang dihapus; setoran siswa yang pernah dicatatnya tetap tersimpan.
 - Admin tidak bisa menghapus atau mengubah peran akunnya sendiri, supaya tidak terkunci dari aplikasi.
 
@@ -178,6 +192,7 @@ bank-sampah-digital/
 │   ├── pembaruan-v3.sql             hanya untuk database versi 2 (lalu jalankan v4)
 │   ├── pembaruan-v4.sql             hanya untuk database versi 3 (fitur Batalkan setoran)
 │   ├── pembaruan-v5.sql             hanya untuk database versi 4 (hapus siswa beserta datanya)
+│   ├── pembaruan-v6.sql             hanya untuk database versi 5 (peringkat, naik kelas, cadangan, pencatat)
 │   ├── reset.sql                    hanya jika pernah memasang versi 1
 │   └── functions/kelola-pengguna/
 │       └── index.ts                 tempel di Edge Functions (Langkah 5)
@@ -189,5 +204,6 @@ bank-sampah-digital/
     ├── laporan.js, huruf.js         pembuat laporan PDF dan Excel
     ├── styles.css
     ├── manifest.webmanifest, sw.js  agar bisa dipasang di HP
+    ├── vendor/                      pembuat QR (qrcode-generator, MIT) dan pembaca QR (jsQR, Apache-2.0)
     └── icons/
 ```

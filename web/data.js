@@ -6,7 +6,7 @@
 //  sesi:      {id, email, nama, peran:'admin'|'petugas'|'siswa', siswa_id}
 //  jenis:     {id, nama, harga_per_kg}
 //  saldo:     {siswa_id, nama, kelas, nis, total_kg, total_nilai, total_tarik, saldo}
-//  transaksi: {id, tipe:'setor'|'tarik', waktu, nama, kelas, jenis, berat_kg, nilai, keterangan}
+//  transaksi: {id, tipe:'setor'|'tarik', waktu, nama, kelas, nis, jenis, berat_kg, nilai, keterangan, petugas}
 //  pengguna:  {id, nama, peran, email, siswa_id, siswa:{nis, kelas, aktif}}
 // ================================================================
 (function () {
@@ -27,7 +27,7 @@
     if (/same_password|should be different/i.test(msg)) return "Kata sandi baru harus berbeda dari yang lama.";
     if (/row-level security|permission denied/i.test(msg)) return "Akun ini tidak punya izin untuk tindakan tersebut.";
     if (/JWT expired/i.test(msg)) return "Sesi habis. Silakan masuk lagi.";
-    return msg.replace(/^.*?(Saldo tidak cukup|Setoran tidak bisa dibatalkan)/, "$1");
+    return msg.replace(/^.*?(Saldo tidak cukup|Setoran tidak bisa dibatalkan|Hanya admin)/, "$1");
   }
   const normSaldo = (r) => ({ ...r, total_kg: Number(r.total_kg), total_nilai: Number(r.total_nilai),
     total_tarik: Number(r.total_tarik), saldo: Number(r.saldo) });
@@ -51,12 +51,14 @@
     }
     const petaSetor = (r) => ({
       id: "s" + r.id, tipe: "setor", waktu: r.dibuat_pada,
-      nama: r.siswa ? r.siswa.nama : "", kelas: r.siswa ? r.siswa.kelas : "",
-      jenis: r.jenis_sampah ? r.jenis_sampah.nama : "", berat_kg: Number(r.berat_kg), nilai: Number(r.nilai)
+      nama: r.siswa ? r.siswa.nama : "", kelas: r.siswa ? r.siswa.kelas : "", nis: r.siswa ? r.siswa.nis || "" : "",
+      jenis: r.jenis_sampah ? r.jenis_sampah.nama : "", berat_kg: Number(r.berat_kg), nilai: Number(r.nilai),
+      petugas: r.petugas_nama || ""
     });
     const petaTarik = (r) => ({
       id: "t" + r.id, tipe: "tarik", waktu: r.dibuat_pada, nilai: Number(r.jumlah), keterangan: r.keterangan || "",
-      nama: r.siswa ? r.siswa.nama : "", kelas: r.siswa ? r.siswa.kelas : ""
+      nama: r.siswa ? r.siswa.nama : "", kelas: r.siswa ? r.siswa.kelas : "", nis: r.siswa ? r.siswa.nis || "" : "",
+      petugas: r.petugas_nama || ""
     });
 
     const api = {
@@ -98,7 +100,7 @@
       async keluar() { await sb.auth.signOut(); },
       async gantiSandi(baru) { ok(await sb.auth.updateUser({ password: baru })); },
       async penarikanAntara(dari, sampai) {
-        const d = await semua(() => sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada,siswa(nama,kelas)")
+        const d = await semua(() => sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada,petugas_nama,siswa(nama,kelas,nis)")
           .gte("dibuat_pada", dari.toISOString()).lt("dibuat_pada", sampai.toISOString()).order("dibuat_pada"));
         return d.map(petaTarik);
       },
@@ -129,29 +131,50 @@
         const d = ok(await sb.from("setoran").delete().eq("id", id).select("id"));
         if (!d.length) throw new Error("Setoran tidak ditemukan, atau hanya admin yang boleh membatalkan setoran.");
       },
+      async batalTarik(id) {
+        const d = ok(await sb.from("penarikan").delete().eq("id", id).select("id"));
+        if (!d.length) throw new Error("Penarikan tidak ditemukan, atau hanya admin yang boleh membatalkan penarikan.");
+      },
+      async naikKelas(peta) { return Number(ok(await sb.rpc("naik_kelas", { peta }))) || 0; },
+      async peringkat(dari, sampai) {
+        const d = ok(await sb.rpc("peringkat", { p_dari: dari.toISOString(), p_sampai: sampai.toISOString(), p_batas: 10 }));
+        if (!d) return { siswa: [], kelas: [], saya: null, peserta: 0 };
+        return { siswa: (d.siswa || []).map((x) => ({ ...x, kg: Number(x.kg) })), kelas: (d.kelas || []).map((x) => ({ ...x, kg: Number(x.kg) })),
+          saya: d.saya ? { peringkat: d.saya.peringkat, kg: Number(d.saya.kg) } : null, peserta: d.peserta || 0 };
+      },
+      async daftarCadangan() {
+        return ok(await sb.from("cadangan").select("id,dibuat_pada,jenis,keterangan,ringkas,dipulihkan_pada").order("id", { ascending: false }).limit(300));
+      },
+      async isiCadangan(id) {
+        const d = ok(await sb.from("cadangan").select("id,dibuat_pada,jenis,keterangan,isi").eq("id", id).maybeSingle());
+        if (!d) throw new Error("Cadangan tidak ditemukan.");
+        return d;
+      },
+      async buatCadangan() { ok(await sb.rpc("cadangan_sekarang")); },
+      async pulihkanSiswa(id) { return ok(await sb.rpc("pulihkan_siswa", { p_id: id })); },
       async riwayat(siswa_id) {
         const [a, b] = await Promise.all([
-          sb.from("setoran").select("id,berat_kg,nilai,dibuat_pada,jenis_sampah(nama)")
+          sb.from("setoran").select("id,berat_kg,nilai,dibuat_pada,petugas_nama,jenis_sampah(nama)")
             .eq("siswa_id", siswa_id).order("dibuat_pada", { ascending: false }).limit(1000),
-          sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada")
+          sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada,petugas_nama")
             .eq("siswa_id", siswa_id).order("dibuat_pada", { ascending: false }).limit(1000)
         ]);
         return ok(a).map(petaSetor).concat(ok(b).map(petaTarik))
           .sort((x, y) => new Date(y.waktu) - new Date(x.waktu));
       },
       async terbaru(n) {
-        const d = ok(await sb.from("setoran").select("id,berat_kg,nilai,dibuat_pada,siswa(nama,kelas),jenis_sampah(nama)")
+        const d = ok(await sb.from("setoran").select("id,berat_kg,nilai,dibuat_pada,petugas_nama,siswa(nama,kelas,nis),jenis_sampah(nama)")
           .order("dibuat_pada", { ascending: false }).limit(n));
         return d.map(petaSetor);
       },
       async penarikanTerbaru(n) {
-        const d = ok(await sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada,siswa(nama,kelas)")
+        const d = ok(await sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada,petugas_nama,siswa(nama,kelas,nis)")
           .order("dibuat_pada", { ascending: false }).limit(n));
         return d.map(petaTarik);
       },
       async setoranAntara(dari, sampai) {
         const d = await semua(() => sb.from("setoran")
-          .select("id,berat_kg,nilai,dibuat_pada,siswa(nama,kelas),jenis_sampah(nama)")
+          .select("id,berat_kg,nilai,dibuat_pada,petugas_nama,siswa(nama,kelas,nis),jenis_sampah(nama)")
           .gte("dibuat_pada", dari.toISOString()).lt("dibuat_pada", sampai.toISOString())
           .order("dibuat_pada"));
         return d.map(petaSetor);
@@ -221,10 +244,10 @@
           const berat = Math.round((0.5 + acak() * 4) * 10) / 10;
           const w = new Date(sekarang - hari * 864e5); w.setHours(9 + Math.floor(acak() * 5), Math.floor(acak() * 60));
           setoran.push({ id: id++, siswa_id: s.id, jenis_id: j.id, berat_kg: berat, harga_per_kg: j.harga_per_kg,
-            nilai: Math.round(berat * j.harga_per_kg), waktu: w.toISOString() });
+            nilai: Math.round(berat * j.harga_per_kg), waktu: w.toISOString(), petugas_nama: id % 3 ? "Dimas (Petugas)" : "Bu Sari" });
         }
       }
-      return { jenis, siswa, pengguna, setoran, penarikan: [], idBerikut: id };
+      return { jenis, siswa, pengguna, setoran, penarikan: [], cadangan: [], idBerikut: id };
     }
 
     const jeda = (v) => new Promise((r) => setTimeout(() => r(v), 100));
@@ -241,13 +264,27 @@
     function petaSetor(db, r) {
       const s = db.siswa.find((x) => x.id === r.siswa_id) || {};
       const j = db.jenis.find((x) => x.id === r.jenis_id) || {};
-      return { id: "s" + r.id, tipe: "setor", waktu: r.waktu, nama: s.nama || "", kelas: s.kelas || "",
-        jenis: j.nama || "", berat_kg: r.berat_kg, nilai: r.nilai };
+      return { id: "s" + r.id, tipe: "setor", waktu: r.waktu, nama: s.nama || "", kelas: s.kelas || "", nis: s.nis || "",
+        jenis: j.nama || "", berat_kg: r.berat_kg, nilai: r.nilai, petugas: r.petugas_nama || "" };
     }
     function petaTarik(db, r) {
       const s = db.siswa.find((x) => x.id === r.siswa_id) || {};
       return { id: "t" + r.id, tipe: "tarik", waktu: r.waktu, nilai: r.jumlah, keterangan: r.keterangan || "",
-        nama: s.nama || "", kelas: s.kelas || "" };
+        nama: s.nama || "", kelas: s.kelas || "", nis: s.nis || "", petugas: r.petugas_nama || "" };
+    }
+    // Cadangan (meniru tabel cadangan di Supabase).
+    const SIMPAN_CADANGAN = { mingguan: 4, manual: 5, "naik-kelas": 3, "hapus-siswa": 200 };
+    function tambahCadangan(db, jenis, keterangan, isi, ringkas) {
+      db.cadangan = db.cadangan || [];
+      db.cadangan.push({ id: db.idBerikut++, dibuat_pada: new Date().toISOString(), jenis, keterangan, ringkas, isi, dipulihkan_pada: null });
+      const sejenis = db.cadangan.filter((c) => c.jenis === jenis).sort((a, b) => b.id - a.id).slice(SIMPAN_CADANGAN[jenis]).map((c) => c.id);
+      db.cadangan = db.cadangan.filter((c) => !sejenis.includes(c.id));
+    }
+    function cadanganPenuh(db, jenis, keterangan) {
+      const isi = salin({ versi: 6, dibuat_pada: new Date().toISOString(), jenis_sampah: db.jenis, siswa: db.siswa,
+        pengguna: db.pengguna.map((u) => ({ id: u.id, nama: u.nama, peran: u.peran, siswa_id: u.siswa_id })),
+        setoran: db.setoran.map((r) => ({ ...r, dibuat_pada: r.waktu })), penarikan: db.penarikan.map((r) => ({ ...r, dibuat_pada: r.waktu })) });
+      tambahCadangan(db, jenis, keterangan, isi, { siswa: isi.siswa.length, setoran: isi.setoran.length, penarikan: isi.penarikan.length });
     }
     function barisSaldo(db, s) {
       const st = db.setoran.filter((r) => r.siswa_id === s.id);
@@ -336,7 +373,7 @@
         wajib("admin", "petugas");
         const db = baca(); const j = db.jenis.find((x) => x.id === jenis_id);
         const nilai = Math.round(berat_kg * j.harga_per_kg);
-        db.setoran.push({ id: db.idBerikut++, siswa_id, jenis_id, berat_kg, harga_per_kg: j.harga_per_kg, nilai, waktu: new Date().toISOString() });
+        db.setoran.push({ id: db.idBerikut++, siswa_id, jenis_id, berat_kg, harga_per_kg: j.harga_per_kg, nilai, waktu: new Date().toISOString(), petugas_nama: saya().nama });
         simpan(); return jeda({ nilai });
       },
       async tarik({ siswa_id, jumlah, keterangan }) {
@@ -344,7 +381,7 @@
         const db = baca(); const s = db.siswa.find((x) => x.id === siswa_id);
         const saldo = barisSaldo(db, s).saldo;
         if (jumlah > saldo) throw new Error("Saldo tidak cukup. Saldo saat ini Rp " + saldo.toLocaleString("id-ID"));
-        db.penarikan.push({ id: db.idBerikut++, siswa_id, jumlah, keterangan: keterangan || "", waktu: new Date().toISOString() });
+        db.penarikan.push({ id: db.idBerikut++, siswa_id, jumlah, keterangan: keterangan || "", waktu: new Date().toISOString(), petugas_nama: saya().nama });
         simpan(); return jeda();
       },
       async batalSetor(id) {
@@ -355,6 +392,66 @@
         if (saldo - r.nilai < 0) throw new Error(`Setoran tidak bisa dibatalkan: saldo siswa tinggal Rp ${saldo.toLocaleString("id-ID")}, sebagian sudah ditarik. Batalkan atau sesuaikan penarikannya dulu.`);
         db.setoran = db.setoran.filter((x) => x.id !== id);
         simpan(); return jeda();
+      },
+      async batalTarik(id) {
+        wajib("admin");
+        const db = baca();
+        if (!db.penarikan.some((x) => x.id === id)) throw new Error("Penarikan tidak ditemukan.");
+        db.penarikan = db.penarikan.filter((x) => x.id !== id);
+        simpan(); return jeda();
+      },
+      async naikKelas(peta) {
+        wajib("admin"); const db = baca();
+        const baru = (k) => Object.prototype.hasOwnProperty.call(peta, k) && bersih(peta[k]) ? bersih(peta[k]).toUpperCase().slice(0, 30) : null;
+        const kena = db.siswa.filter((s) => baru(s.kelas) && baru(s.kelas) !== s.kelas);
+        if (kena.length) cadanganPenuh(db, "naik-kelas", "Otomatis sebelum naik kelas");
+        kena.forEach((s) => { s.kelas = baru(s.kelas); });
+        simpan(); return jeda(kena.length);
+      },
+      async peringkat(dari, sampai) {
+        const u = wajib("admin", "petugas", "siswa"); const db = baca();
+        const per = new Map();
+        db.setoran.forEach((r) => {
+          const w = new Date(r.waktu); if (w < dari || w >= sampai) return;
+          const s = db.siswa.find((x) => x.id === r.siswa_id); if (!s || !s.aktif) return;
+          const x = per.get(s.id) || { id: s.id, nama: s.nama, kelas: s.kelas, kg: 0 }; x.kg += r.berat_kg; per.set(s.id, x);
+        });
+        const urut = Array.from(per.values()).map((x) => ({ ...x, kg: Math.round(x.kg * 100) / 100 }))
+          .sort((a, b) => b.kg - a.kg || a.nama.localeCompare(b.nama, "id"));
+        urut.forEach((x, i) => { x.peringkat = i && urut[i - 1].kg === x.kg ? urut[i - 1].peringkat : i + 1; });
+        const kelas = new Map();
+        urut.forEach((x) => { const k = kelas.get(x.kelas) || { kelas: x.kelas, kg: 0, siswa: 0 }; k.kg += x.kg; k.siswa++; kelas.set(x.kelas, k); });
+        const saya = u.siswa_id ? urut.find((x) => x.id === u.siswa_id) : null;
+        return jeda({ siswa: urut.slice(0, 10).map(({ id, ...x }) => x),
+          kelas: Array.from(kelas.values()).map((k) => ({ ...k, kg: Math.round(k.kg * 100) / 100 })).sort((a, b) => b.kg - a.kg).slice(0, 10),
+          saya: saya ? { peringkat: saya.peringkat, kg: saya.kg } : null, peserta: urut.length });
+      },
+      async daftarCadangan() {
+        wajib("admin");
+        return jeda((baca().cadangan || []).slice().sort((a, b) => b.id - a.id).map(({ isi, ...c }) => salin(c)));
+      },
+      async isiCadangan(id) {
+        wajib("admin"); const c = (baca().cadangan || []).find((x) => x.id === id);
+        if (!c) throw new Error("Cadangan tidak ditemukan.");
+        return jeda(salin(c));
+      },
+      async buatCadangan() {
+        const u = wajib("admin"); const db = baca();
+        cadanganPenuh(db, "manual", "Dibuat oleh " + u.nama); simpan(); return jeda();
+      },
+      async pulihkanSiswa(id) {
+        wajib("admin"); const db = baca();
+        const c = (db.cadangan || []).find((x) => x.id === id);
+        if (!c || c.jenis !== "hapus-siswa") throw new Error("Cadangan siswa tidak ditemukan.");
+        if (c.dipulihkan_pada) throw new Error("Data siswa ini sudah pernah dipulihkan.");
+        const s = c.isi.siswa;
+        if (db.siswa.some((x) => x.id === s.id)) throw new Error("Data siswa ini sudah ada.");
+        if (s.nis && db.siswa.some((x) => x.nis === s.nis)) throw new Error(`NIS ${s.nis} sudah dipakai siswa lain. Ubah NIS siswa tersebut dulu.`);
+        db.siswa.push({ ...s, aktif: true });
+        c.isi.setoran.forEach((r) => db.setoran.push({ ...r, id: db.idBerikut++ }));
+        c.isi.penarikan.forEach((r) => db.penarikan.push({ ...r, id: db.idBerikut++ }));
+        c.dipulihkan_pada = new Date().toISOString();
+        simpan(); return jeda({ nama: s.nama, nis: s.nis, setoran: c.isi.setoran.length, penarikan: c.isi.penarikan.length });
       },
       async riwayat(siswa_id) {
         const u = wajib("admin", "petugas", "siswa");
@@ -435,6 +532,14 @@
         db.pengguna = db.pengguna.filter((x) => x.id !== id);
         let pesan = "Akun dihapus.";
         if (u.siswa_id) {
+          const s = db.siswa.find((x) => x.id === u.siswa_id);
+          if (s) {
+            const isi = salin({ versi: 6, siswa: s, pengguna: [{ id: u.id, nama: u.nama, peran: u.peran }],
+              setoran: db.setoran.filter((r) => r.siswa_id === s.id), penarikan: db.penarikan.filter((r) => r.siswa_id === s.id) });
+            const b = barisSaldo(db, s);
+            tambahCadangan(db, "hapus-siswa", `${s.nama} · ${s.kelas} · NIS ${s.nis || "-"}`, isi,
+              { siswa: 1, setoran: isi.setoran.length, penarikan: isi.penarikan.length, saldo: b.saldo });
+          }
           const ns = db.setoran.filter((r) => r.siswa_id === u.siswa_id).length, np = db.penarikan.filter((r) => r.siswa_id === u.siswa_id).length;
           db.setoran = db.setoran.filter((r) => r.siswa_id !== u.siswa_id);
           db.penarikan = db.penarikan.filter((r) => r.siswa_id !== u.siswa_id);
