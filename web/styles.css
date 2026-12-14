@@ -285,7 +285,16 @@ button.kolom{border:none;background:none;cursor:pointer;font:inherit;border-radi
 .bulan-label svg{width:18px;height:18px;fill:none;stroke:var(--hijau);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .bulan-label input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
 .bulan-label:focus-within{border-color:var(--hijau);box-shadow:0 0 0 3px rgba(31,107,74,.18)}
-.row .kanan.dengan-aksi{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.btn-batal{background:none;border:none;color:var(--merah);font-size:12px;font-weight:700;padding:6px 0 0;min-height:32px;cursor:pointer}
-.btn-batal:focus-visible{outline:2px solid var(--merah);outline-offset:2px;border-radius:6px}
+.row .kanan.dengan-aksi{display:flex;align-items:center;gap:6px}
+.btn-batal{display:grid;place-items:center;width:36px;height:36px;margin-right:-8px;background:none;border:none;border-radius:10px;color:#9AA89F;cursor:pointer}
+.btn-batal svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn-batal:hover,.btn-batal:focus-visible{color:var(--merah);background:#FDF1F0;outline:none}
 .list .konfirmasi{margin-top:-2px}
+.utuh{white-space:nowrap}
+.ringkas-hapus{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;background:#FDF1F0;border-radius:10px;padding:10px 12px;color:var(--teks-2)}
+.ringkas-hapus b{color:var(--teks)}
+.daftar-harga{display:flex;flex-direction:column}
+.daftar-harga>div{display:flex;justify-content:space-between;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--garis-2);font-size:15px}
+.daftar-harga>div:last-child{border-bottom:0}
+.daftar-harga b{color:var(--hijau)}
+.daftar-harga small{font-weight:500;color:var(--teks-2);margin-left:2px}

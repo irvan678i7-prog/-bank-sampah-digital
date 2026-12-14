@@ -12,6 +12,7 @@
   const angka = (s) => { const v = parseFloat(String(s || "").replace(/\s/g, "").replace(",", ".")); return isFinite(v) ? v : NaN; };
   const rupiahInput = (s) => parseInt(String(s || "").replace(/[^\d]/g, ""), 10);
   const NAMA_PERAN = { admin: "Admin", petugas: "Petugas", siswa: "Siswa" };
+  const IKON_BATAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
   const IKON_UNDUH = '<svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>';
 
   let api;
@@ -100,8 +101,10 @@
       <button class="btn btn-hijau" id="ulang" type="button">Coba lagi</button></div>`);
     $("#ulang").onclick = route;
   }
+  // Kata bertanda minus (mis. "Al-Ghifari") tidak dipotong di tengah.
+  const utuh = (s) => esc(s).replace(/(\S+-\S+)/g, '<span class="utuh">$1</span>');
   function kepala(eyebrow, judul, sub) {
-    return `<header><div class="eyebrow">${esc(eyebrow)}</div><h1>${esc(judul)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</header>`;
+    return `<header><div class="eyebrow">${esc(eyebrow)}</div><h1>${utuh(judul)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</header>`;
   }
   function ambilKilat() { const k = kilat; kilat = ""; return k ? `<div class="kilat" role="status">${esc(k)}</div>` : ""; }
   function barisTransaksi(r, tampilNama, bisaBatal) {
@@ -114,9 +117,10 @@
     const judul = tampilNama ? esc(r.nama) : esc(r.jenis);
     const ket = tampilNama ? `Kelas ${esc(r.kelas)} · ${esc(r.jenis)}` : `${esc(tgl(r.waktu))} · +${esc(rupiah(r.nilai))}`;
     const batal = bisaBatal ? `<button type="button" class="btn-batal" data-batal="${esc(String(r.id).replace(/^s/, ""))}"
-        data-ket="${esc(`${r.jenis} ${kg(r.berat_kg)} (${rupiah(r.nilai)})${r.nama ? " milik " + r.nama : ""}`)}" data-nilai="${Number(r.nilai) || 0}">Batalkan</button>` : "";
+        data-ket="${esc(`${r.jenis} ${kg(r.berat_kg)} (${rupiah(r.nilai)})${r.nama ? " milik " + r.nama : ""}`)}" data-nilai="${Number(r.nilai) || 0}"
+        aria-label="Batalkan setoran ${esc(r.jenis)} ${esc(kg(r.berat_kg))}" title="Batalkan setoran">${IKON_BATAL}</button>` : "";
     return `<div class="row"><div class="kiri"><div class="nama">${judul}</div><div class="ket">${ket}</div></div>
-      <div class="kanan${batal ? " dengan-aksi" : ""}">${esc(kg(r.berat_kg))}${batal}</div></div>`;
+      <div class="kanan${batal ? " dengan-aksi" : ""}"><span>${esc(kg(r.berat_kg))}</span>${batal}</div></div>`;
   }
   // Tombol "Batalkan" pada setoran (khusus admin). Minta konfirmasi dulu.
   function pasangBatal(akar) {
@@ -212,7 +216,7 @@
         <div class="sambut-daun" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <img src="icons/logo-sekolah.png" alt="Logo SMA Muhammadiyah Al-Ghifari" class="logo" width="84" height="84">
         <div class="sambut-program">${esc(CFG.NAMA_PROGRAM || "Tabungan Hijau")}</div>
-        <h1>Bank Sampah<br>${esc(CFG.NAMA_SEKOLAH || "")}</h1>
+        <h1>Bank Sampah<br>${utuh(CFG.NAMA_SEKOLAH || "")}</h1>
         <p>Pilah sampahmu, tabung nilainya.</p>
       </section>
       <form class="card kartu-masuk" id="form-masuk" novalidate>
@@ -755,10 +759,11 @@
     const daftar = await api.daftarPengguna();
     const u = daftar.find((x) => x.id === id);
     if (!u) throw new Error("Akun tidak ditemukan. Mungkin sudah dihapus.");
-    halamanFormPengguna(u);
+    const tabungan = u.siswa_id ? await api.saldoSatu(u.siswa_id).catch(() => null) : null;
+    halamanFormPengguna(u, tabungan);
   }
 
-  function halamanFormPengguna(u) {
+  function halamanFormPengguna(u, tabungan) {
     const baru = !u;
     const diriSendiri = !baru && u.id === pengguna.id;
     let peran = baru ? (sessionGet("peranBaru") || "siswa") : u.peran;
@@ -788,8 +793,9 @@
       </form>
       ${!baru && !diriSendiri ? `<section class="card"><h2>Hapus akun</h2>
         <p class="small muted" style="margin:0">${u.peran === "siswa"
-          ? "Siswa tidak bisa login lagi. Riwayat setoran dan penarikannya tetap disimpan untuk laporan. Siswa yang masih punya saldo harus ditarik dulu saldonya sebelum akunnya bisa dihapus."
-          : "Pengguna ini tidak bisa login lagi. Setoran yang pernah dicatatnya tetap tersimpan."}</p>
+          ? "Akun dan <b>seluruh data siswa ini</b> ikut terhapus permanen: riwayat setoran, penarikan, dan saldonya. Laporan bulan-bulan sebelumnya juga ikut berubah."
+          : "Pengguna ini tidak bisa login lagi. Setoran siswa yang pernah dicatatnya tetap tersimpan."}</p>
+        ${tabungan ? `<div class="ringkas-hapus"><span>Saldo <b>${esc(rupiah(tabungan.saldo))}</b></span><span>Sampah disetor <b>${esc(kg(tabungan.total_kg))}</b></span><span>Sudah ditarik <b>${esc(rupiah(tabungan.total_tarik))}</b></span></div>` : ""}
         <div id="konf-hapus"></div>
         <button class="btn btn-bahaya" id="hapus" type="button">Hapus Akun</button></section>` : ""}`);
 
@@ -836,8 +842,10 @@
     if ($("#hapus")) $("#hapus").onclick = () => {
       $("#hapus").hidden = true;
       $("#konf-hapus").innerHTML = `<div class="konfirmasi bahaya" role="alertdialog" aria-labelledby="judul-hapus">
-        <b id="judul-hapus">Hapus akun ${esc(u.nama)}?</b>
-        <div class="small">Tindakan ini tidak bisa dibatalkan.</div>
+        <b id="judul-hapus">Hapus akun ${esc(u.nama)}${u.peran === "siswa" ? " beserta seluruh datanya" : ""}?</b>
+        <div class="small">${u.peran === "siswa" && tabungan && tabungan.saldo > 0
+          ? `Saldo <b>${esc(rupiah(tabungan.saldo))}</b> yang belum ditarik ikut hilang. Kalau uangnya belum diserahkan, tarik dulu di menu Tarik. `
+          : ""}Tindakan ini tidak bisa dibatalkan.</div>
         <div class="grid2"><button type="button" class="btn btn-garis" id="batal-hapus">Batal</button>
           <button type="button" class="btn btn-bahaya" id="ya-hapus">Ya, hapus</button></div></div>`;
       $("#batal-hapus").focus();
@@ -915,8 +923,9 @@
       <form class="card" id="form-harga" novalidate>
         <h2>Harga sampah per kg</h2>
         <p class="small muted" style="margin:0">${admin ? "Harga baru hanya berlaku untuk setoran berikutnya." : "Hanya admin yang bisa mengubah harga."}</p>
-        ${jenis.map((j) => `<div class="field"><label for="h${j.id}">${esc(j.nama)} (Rp/kg)</label>
-          <input class="input" id="h${j.id}" data-harga="${j.id}" inputmode="numeric" value="${j.harga_per_kg}" ${admin ? "" : "disabled"}></div>`).join("")}
+        ${admin ? jenis.map((j) => `<div class="field"><label for="h${j.id}">${esc(j.nama)} (Rp/kg)</label>
+          <input class="input" id="h${j.id}" data-harga="${j.id}" inputmode="numeric" value="${Number(j.harga_per_kg).toLocaleString("id-ID")}"></div>`).join("")
+          : `<div class="daftar-harga">${jenis.map((j) => `<div><span>${esc(j.nama)}</span><b>${esc(rupiah(j.harga_per_kg))}<small>/kg</small></b></div>`).join("")}</div>`}
         ${admin ? `<button class="btn btn-hijau" type="submit">Simpan Harga</button>` : ""}
       </form>
       ${formSandi()}
@@ -926,6 +935,9 @@
         ${api.mode === "demo" ? `<button class="btn btn-bahaya" id="reset" type="button">Kembalikan data contoh</button>` : ""}
       </section>`);
 
+    $$("[data-harga]").forEach((inp) => inp.oninput = () => {
+      const v = rupiahInput(inp.value); inp.value = isFinite(v) ? v.toLocaleString("id-ID") : "";
+    });
     if (admin) $("#form-harga").onsubmit = async (ev) => {
       ev.preventDefault();
       const tombol = ev.target.querySelector("button"); sibuk(tombol, true);

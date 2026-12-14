@@ -432,16 +432,14 @@
         if (id === admin.id) throw new Error("Anda tidak bisa menghapus akun Anda sendiri.");
         const u = db.pengguna.find((x) => x.id === id);
         if (!u) throw new Error("Akun tidak ditemukan.");
-        if (u.siswa_id) {
-          const saldo = barisSaldo(db, db.siswa.find((x) => x.id === u.siswa_id)).saldo;
-          if (saldo > 0) throw new Error(`Siswa ini masih punya saldo Rp ${saldo.toLocaleString("id-ID")}. Tarik semua saldonya dulu (menu Tarik), baru hapus akunnya.`);
-        }
         db.pengguna = db.pengguna.filter((x) => x.id !== id);
         let pesan = "Akun dihapus.";
         if (u.siswa_id) {
-          const ada = db.setoran.some((r) => r.siswa_id === u.siswa_id) || db.penarikan.some((r) => r.siswa_id === u.siswa_id);
-          if (ada) { db.siswa.find((x) => x.id === u.siswa_id).aktif = false; pesan = "Akun dihapus. Riwayat setoran tetap disimpan untuk laporan."; }
-          else { db.siswa = db.siswa.filter((x) => x.id !== u.siswa_id); pesan = "Akun dan data siswa dihapus."; }
+          const ns = db.setoran.filter((r) => r.siswa_id === u.siswa_id).length, np = db.penarikan.filter((r) => r.siswa_id === u.siswa_id).length;
+          db.setoran = db.setoran.filter((r) => r.siswa_id !== u.siswa_id);
+          db.penarikan = db.penarikan.filter((r) => r.siswa_id !== u.siswa_id);
+          db.siswa = db.siswa.filter((x) => x.id !== u.siswa_id);
+          pesan = `Akun dan seluruh data siswa dihapus (${ns} setoran, ${np} penarikan).`;
         }
         simpan(); return jeda({ pesan });
       },

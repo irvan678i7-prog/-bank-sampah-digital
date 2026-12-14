@@ -202,33 +202,17 @@ Deno.serve(async (req) => {
         if (error) throw error;
         if (!lama) throw new Gagal("Akun tidak ditemukan.");
 
-        // Siswa yang masih punya saldo tidak boleh dihapus: setelah dihapus ia
-        // hilang dari daftar Saldo/Tarik, sehingga uangnya tidak bisa ditarik.
+        // Akun siswa: SELURUH datanya ikut dihapus permanen (setoran,
+        // penarikan, data siswa) dalam satu transaksi di database.
+        let pesanHapus = "Akun dihapus.";
         if (lama.siswa_id) {
-          const { data: s, error: se } = await db.from("saldo_siswa").select("saldo").eq("siswa_id", lama.siswa_id).maybeSingle();
-          if (se) throw se;
-          const saldo = Number(s?.saldo ?? 0);
-          if (saldo > 0) {
-            throw new Gagal(`Siswa ini masih punya saldo Rp ${saldo.toLocaleString("id-ID")}. Tarik semua saldonya dulu (menu Tarik), baru hapus akunnya.`);
-          }
+          const { data: h, error: he } = await db.rpc("hapus_data_siswa", { p_siswa: lama.siswa_id });
+          if (he) throw he;
+          pesanHapus = `Akun dan seluruh data siswa dihapus (${h?.setoran ?? 0} setoran, ${h?.penarikan ?? 0} penarikan).`;
         }
-
         const { error: de } = await db.auth.admin.deleteUser(id);
         if (de) throw de;
-
-        if (lama.siswa_id) {
-          const [{ count: cs }, { count: cp }] = await Promise.all([
-            db.from("setoran").select("id", { count: "exact", head: true }).eq("siswa_id", lama.siswa_id),
-            db.from("penarikan").select("id", { count: "exact", head: true }).eq("siswa_id", lama.siswa_id),
-          ]);
-          if ((cs ?? 0) + (cp ?? 0) === 0) {
-            await db.from("siswa").delete().eq("id", lama.siswa_id);
-            return json({ pesan: "Akun dan data siswa dihapus." });
-          }
-          await db.from("siswa").update({ aktif: false }).eq("id", lama.siswa_id);
-          return json({ pesan: "Akun dihapus. Riwayat setoran tetap disimpan untuk laporan." });
-        }
-        return json({ pesan: "Akun dihapus." });
+        return json({ pesan: pesanHapus });
       }
 
       default:

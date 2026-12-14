@@ -1,5 +1,5 @@
 -- =====================================================================
--- Bank Sampah Digital Sekolah — skema database Supabase (versi 4)
+-- Bank Sampah Digital Sekolah — skema database Supabase (versi 5)
 -- Cara pakai: Supabase Dashboard > SQL Editor > New query >
 -- tempel seluruh isi file ini > Run. Cukup dijalankan sekali.
 --
@@ -162,6 +162,25 @@ create trigger trg_cek_batal_setoran
   for each row execute function public.cek_batal_setoran();
 
 revoke execute on function public.cek_batal_setoran() from public, anon, authenticated;
+
+-- Menghapus siswa beserta SELURUH datanya (setoran, penarikan, akun)
+-- dalam satu transaksi. Hanya dipanggil fungsi kelola-pengguna (service_role).
+create or replace function public.hapus_data_siswa(p_siswa uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare n_setor integer; n_tarik integer;
+begin
+  perform pg_advisory_xact_lock(hashtext(p_siswa::text));
+  delete from public.penarikan where siswa_id = p_siswa;   -- penarikan dulu, agar pembatalan setoran tidak membuat saldo minus
+  get diagnostics n_tarik = row_count;
+  delete from public.setoran where siswa_id = p_siswa;
+  get diagnostics n_setor = row_count;
+  delete from public.pengguna where siswa_id = p_siswa;
+  delete from public.siswa where id = p_siswa;
+  return json_build_object('setoran', n_setor, 'penarikan', n_tarik);
+end $$;
+
+revoke execute on function public.hapus_data_siswa(uuid) from public, anon, authenticated;
+grant  execute on function public.hapus_data_siswa(uuid) to service_role;
 
 -- ---------- View saldo ------------------------------------------------
 -- security_invoker: siswa hanya mendapat baris miliknya sendiri.

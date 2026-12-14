@@ -42,7 +42,7 @@ Semua orang masuk lewat **satu halaman login** dengan satu kolom **NIS atau emai
 1. Buka **SQL Editor** → **New query**.
 2. Salin seluruh isi `supabase/schema.sql`, tempel, klik **Run**. Harus muncul *Success*.
 
-> Database sudah memakai `schema.sql` versi lama? Jalankan berkas pembaruan yang sesuai secara berurutan (`pembaruan-v3.sql`, lalu `pembaruan-v4.sql`). Data tidak berubah.
+> Database sudah memakai `schema.sql` versi lama? Jalankan berkas pembaruan yang sesuai secara berurutan (`pembaruan-v3.sql`, `pembaruan-v4.sql`, lalu `pembaruan-v5.sql`). Data tidak berubah.
 >
 > Sudah pernah menjalankan `schema.sql` versi pertama? Jalankan dulu `supabase/reset.sql` (menghapus data lama), baru `schema.sql` yang baru.
 
@@ -127,12 +127,11 @@ Untuk memasang di HP: **Android (Chrome)** pilih menu ⋮ → **Tambahkan ke lay
 
 **Cara kerja tarik saldo:** saldo dihitung dari total setoran dikurangi total penarikan. Setelah admin menekan **Ya, tarik**, penarikan tercatat dan saldo siswa langsung berkurang di semua layar, termasuk di akun siswa itu sendiri. Penarikan yang melebihi saldo otomatis ditolak oleh database.
 
-**Membatalkan setoran yang salah input (khusus admin):** buka **Saldo** → pilih siswa (atau daftar *Setoran terbaru* di Beranda) → ketuk **Batalkan** pada setoran itu → **Ya, batalkan**. Saldo siswa langsung berkurang. Setoran yang nilainya sudah ditarik tidak bisa dibatalkan, supaya saldo tidak minus.
+**Membatalkan setoran yang salah input (khusus admin):** buka **Saldo** → pilih siswa (atau daftar *Setoran terbaru* di Beranda) → ketuk ikon **tempat sampah** pada setoran itu → **Ya, batalkan**. Saldo siswa langsung berkurang. Setoran yang nilainya sudah ditarik tidak bisa dibatalkan, supaya saldo tidak minus.
 
 **Menghapus akun:**
-- Tabungan **tidak** ikut terhapus. Siswa yang masih punya saldo tidak bisa dihapus; tarik dulu semua saldonya di menu **Tarik**.
-- Siswa yang belum pernah menyetor: akun dan datanya terhapus seluruhnya.
-- Siswa yang sudah punya riwayat: akunnya dihapus (tidak bisa login, hilang dari daftar), tetapi riwayat setoran tetap disimpan untuk laporan.
+- Akun **siswa**: akun dan **seluruh datanya ikut terhapus permanen** (riwayat setoran, penarikan, dan saldo). Laporan bulan-bulan sebelumnya ikut berubah. Kalau siswa masih punya saldo, serahkan dulu uangnya lewat menu **Tarik** sebelum menghapus. Sebelum menghapus, unduh laporan Excel sebagai arsip bila perlu.
+- Akun **admin/petugas**: hanya akunnya yang dihapus; setoran siswa yang pernah dicatatnya tetap tersimpan.
 - Admin tidak bisa menghapus atau mengubah peran akunnya sendiri, supaya tidak terkunci dari aplikasi.
 
 **Lupa kata sandi:** admin membuka **Kelola pengguna** → pilih akun → isi **Kata sandi baru** → **Simpan Perubahan**.
@@ -178,6 +177,7 @@ bank-sampah-digital/
 │   ├── admin-pertama.sql            jadikan akun pertama admin (Langkah 4)
 │   ├── pembaruan-v3.sql             hanya untuk database versi 2 (lalu jalankan v4)
 │   ├── pembaruan-v4.sql             hanya untuk database versi 3 (fitur Batalkan setoran)
+│   ├── pembaruan-v5.sql             hanya untuk database versi 4 (hapus siswa beserta datanya)
 │   ├── reset.sql                    hanya jika pernah memasang versi 1
 │   └── functions/kelola-pengguna/
 │       └── index.ts                 tempel di Edge Functions (Langkah 5)
