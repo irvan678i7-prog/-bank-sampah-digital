@@ -434,3 +434,13 @@ body.hal-masuk{background:transparent}
 /* ---- v8: tombol keluar ---- */
 .btn-keluar{background:#fff;color:var(--merah);border-color:#E7B8B4;gap:8px}
 @media (hover:hover){.btn-keluar:hover{background:#FDF1F0}}
+
+/* ===== v9: jenis laporan (harian/mingguan/bulanan/tahunan) ===== */
+.kolom-grafik.rapat{gap:3px;padding:0}
+.kolom-grafik.rapat .angka{font-size:10px;white-space:nowrap}
+.kolom-grafik.rapat .lbl{font-size:10.5px}
+@media (min-width:960px){
+  .view[data-hal="rekap"]>.jenis-rekap{grid-column:1;align-self:center}
+  .view[data-hal="rekap"]>.pilih-bulan{grid-column:2}
+}
+.bulan-label select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;font-size:16px}

@@ -139,7 +139,9 @@ Untuk memasang di HP: **Android (Chrome)** pilih menu ⋮ → **Tambahkan ke lay
 
 **Naik kelas (awal tahun ajaran, khusus admin):** **Kelola → Naik kelas**. Kelas baru sudah diisi otomatis (X-2 → XI-2, XI-2 → XII-2, XII-2 → LULUS *tahun ini*); periksa, ubah atau kosongkan kelas yang tidak berubah, lalu **Simpan Kenaikan Kelas**. Semua kelas diganti sekaligus, dan cadangan data dibuat otomatis lebih dulu. Siswa yang lulus tetap terlihat (kelas *LULUS …*) sampai saldonya ditarik dan akunnya dihapus.
 
-**Laporan per kelas (untuk wali kelas):** buka **Rekap**, pilih bulan, lalu di kartu *Laporan per kelas* pilih kelas (atau *Semua kelas*: tiap kelas satu halaman) → **Unduh Laporan Kelas (PDF)**. Isinya daftar siswa dengan setoran bulan itu, total sampah, saldo, daftar siswa yang belum menyetor, dan kolom tanda tangan wali kelas serta penyusun.
+**Laporan harian, mingguan, bulanan, tahunan:** di atas halaman **Rekap** pilih *Harian*, *Mingguan* (Senin–Minggu), *Bulanan*, atau *Tahunan*, lalu geser periodenya dengan tombol ‹ › atau ketuk tanggalnya. Ringkasan, grafik, PDF, Excel, dan laporan per kelas mengikuti periode yang dipilih.
+
+**Laporan per kelas (untuk wali kelas):** buka **Rekap**, pilih periode, lalu di kartu *Laporan per kelas* pilih kelas (atau *Semua kelas*: tiap kelas satu halaman) → **Unduh Laporan Kelas (PDF)**. Isinya daftar siswa dengan setoran pada periode itu, total sampah, saldo, daftar siswa yang belum menyetor, dan kolom tanda tangan wali kelas serta penyusun.
 
 **Dampak lingkungan:** perkiraan emisi CO₂ yang dicegah, jumlah botol plastik, dan pohon yang terselamatkan, dihitung dari jenis dan berat sampah (plastik 1,5 kg CO₂/kg dan ±40 botol/kg; kertas & kardus 1 kg CO₂/kg dan ±17 pohon/ton; logam 4 kg CO₂/kg). Tampil di akun siswa, layar Rekap, serta laporan PDF dan Excel. Ini angka perkiraan untuk edukasi, bukan hasil pengukuran.
 

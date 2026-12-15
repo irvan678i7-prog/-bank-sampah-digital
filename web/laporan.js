@@ -80,22 +80,84 @@
 
   // ============================================================ data laporan
   // Menyusun semua angka laporan sekali, dipakai layar Rekap, PDF, dan Excel.
+  // Rentang waktu laporan. jenis: hari | minggu (Senin–Minggu) | bulan | tahun.
+  // tanggal: hari mana saja di dalam periode yang diinginkan.
+  const JENIS_PERIODE = { hari: "Harian", minggu: "Mingguan", bulan: "Bulanan", tahun: "Tahunan" };
+  const tglKode = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  function rentangPeriode(jenis, tanggal) {
+    if (!JENIS_PERIODE[jenis]) jenis = "bulan";
+    const t = new Date(tanggal.getFullYear(), tanggal.getMonth(), tanggal.getDate());
+    let dari, sampai, periode, kode, pendek;
+    if (jenis === "hari") {
+      dari = t; sampai = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
+      periode = t.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      pendek = t.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+      kode = tglKode(t);
+    } else if (jenis === "minggu") {
+      dari = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7));
+      sampai = new Date(dari.getFullYear(), dari.getMonth(), dari.getDate() + 7);
+      const akhir = new Date(sampai.getFullYear(), sampai.getMonth(), sampai.getDate() - 1);
+      const sama = dari.getMonth() === akhir.getMonth(), samaTh = dari.getFullYear() === akhir.getFullYear();
+      periode = sama
+        ? `${dari.getDate()}–${akhir.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}`
+        : `${dari.toLocaleDateString("id-ID", samaTh ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" })} – ${akhir.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`;
+      kode = tglKode(dari) + "-sd-" + tglKode(akhir);
+    } else if (jenis === "tahun") {
+      dari = new Date(t.getFullYear(), 0, 1); sampai = new Date(t.getFullYear() + 1, 0, 1);
+      periode = "Tahun " + t.getFullYear(); kode = String(t.getFullYear());
+    } else {
+      dari = new Date(t.getFullYear(), t.getMonth(), 1); sampai = new Date(t.getFullYear(), t.getMonth() + 1, 1);
+      periode = dari.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+      kode = `${dari.getFullYear()}-${String(dari.getMonth() + 1).padStart(2, "0")}`;
+    }
+    return { jenis, nama: JENIS_PERIODE[jenis], dari, sampai, periode, pendek: pendek || periode, kodePeriode: JENIS_PERIODE[jenis] + "-" + kode };
+  }
+
+  // Pembagian grafik: hari → tanpa grafik, minggu → 7 hari, bulan → per minggu, tahun → 12 bulan.
+  function bagianPeriode(jenis, dari, sampai) {
+    const b = [], isi = (o) => b.push({ ...o, kg: 0, nilai: 0, setoran: 0 });
+    if (jenis === "minggu") {
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(dari.getFullYear(), dari.getMonth(), dari.getDate() + i);
+        const tgl = d.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+        isi({ label: d.toLocaleDateString("id-ID", { weekday: "long" }), pendek: d.toLocaleDateString("id-ID", { weekday: "short" }), rentang: tgl,
+          lengkap: d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" }) });
+      }
+      return { satuan: "hari", judul: "Per hari", kolom: "Hari", bagian: b, indeks: (w) => Math.round((new Date(w.getFullYear(), w.getMonth(), w.getDate()) - dari) / 864e5) };
+    }
+    if (jenis === "tahun") {
+      for (let i = 0; i < 12; i++) {
+        const d = new Date(dari.getFullYear(), i, 1);
+        isi({ label: d.toLocaleDateString("id-ID", { month: "long" }), pendek: d.toLocaleDateString("id-ID", { month: "short" }), rentang: String(dari.getFullYear()),
+          lengkap: d.toLocaleDateString("id-ID", { month: "long", year: "numeric" }) });
+      }
+      return { satuan: "bulan", judul: "Per bulan", kolom: "Bulan", bagian: b, indeks: (w) => w.getMonth() };
+    }
+    if (jenis === "bulan") {
+      const hariAkhir = new Date(sampai - 1).getDate(), bulanPendek = dari.toLocaleDateString("id-ID", { month: "short" });
+      for (let i = 0; i * 7 < hariAkhir; i++) {
+        const a = i * 7 + 1, z = Math.min(hariAkhir, a + 6);
+        isi({ label: "Minggu " + (i + 1), pendek: "Mg " + (i + 1), rentang: `${a}–${z} ${bulanPendek}`, lengkap: `Minggu ${i + 1} (${a}–${z} ${bulanPendek})` });
+      }
+      return { satuan: "minggu", judul: "Per minggu", kolom: "Minggu", bagian: b, indeks: (w) => Math.floor((w.getDate() - 1) / 7) };
+    }
+    return { satuan: "", judul: "", kolom: "", bagian: b, indeks: () => -1 };
+  }
+
   function susun(o) {
-    const { setoran, penarikan, saldo, dari, sampai, cfg } = o;
+    const { setoran, penarikan, saldo, cfg } = o;
+    const per = rentangPeriode(o.jenis || "bulan", o.dari);
+    const { dari, sampai } = per;
     const totalKg = setoran.reduce((a, r) => a + r.berat_kg, 0);
     const totalNilai = setoran.reduce((a, r) => a + r.nilai, 0);
     const totalTarik = penarikan.reduce((a, r) => a + r.nilai, 0);
     const siswaSet = new Set(setoran.map((r) => r.nama + "|" + r.kelas));
 
-    const hariAkhir = new Date(sampai - 1).getDate();
-    const bulanPendek = dari.toLocaleDateString("id-ID", { month: "short" });
-    const mingguan = [];
-    for (let i = 0; i * 7 < hariAkhir; i++) {
-      const a = i * 7 + 1, b = Math.min(hariAkhir, a + 6);
-      mingguan.push({ label: "Minggu " + (i + 1), pendek: "Mg " + (i + 1), rentang: `${a}–${b} ${bulanPendek}`, kg: 0, nilai: 0, setoran: 0 });
-    }
+    const rinci = bagianPeriode(per.jenis, dari, sampai), rincian = rinci.bagian;
     setoran.forEach((r) => {
-      const m = mingguan[Math.min(mingguan.length - 1, Math.floor((new Date(r.waktu).getDate() - 1) / 7))];
+      const i = rinci.indeks(new Date(r.waktu));
+      if (!rincian.length || !(i >= 0)) return;
+      const m = rincian[Math.min(rincian.length - 1, i)];
       m.kg += r.berat_kg; m.nilai += r.nilai; m.setoran++;
     });
 
@@ -120,8 +182,8 @@
     const sorotan = [];
     if (perJenis.length) sorotan.push(`${perJenis[0].nama} paling banyak terkumpul: ${kg(perJenis[0].kg)} (${persen(perJenis[0].porsi)} dari total).`);
     if (perKelas.length) sorotan.push(`Kelas ${perKelas[0].nama} paling aktif dengan ${kg(perKelas[0].kg)} dari ${perKelas[0].siswa} siswa.`);
-    const mgSibuk = mingguan.slice().sort((a, b) => b.kg - a.kg)[0];
-    if (mgSibuk && mgSibuk.kg > 0) sorotan.push(`${mgSibuk.label} (${mgSibuk.rentang}) adalah minggu tersibuk: ${kg(mgSibuk.kg)} dari ${mgSibuk.setoran} setoran.`);
+    const mgSibuk = rincian.slice().sort((a, b) => b.kg - a.kg)[0];
+    if (mgSibuk && mgSibuk.kg > 0) sorotan.push(`${mgSibuk.lengkap} adalah ${rinci.satuan} tersibuk: ${kg(mgSibuk.kg)} dari ${mgSibuk.setoran} setoran.`);
     if (perSiswa.length) sorotan.push(`Penabung teratas: ${perSiswa[0].nama} (${perSiswa[0].kelas}) dengan ${kg(perSiswa[0].kg)}.`);
     sorotan.push(penarikan.length
       ? `Penarikan periode ini ${rupiah(totalTarik)} (${penarikan.length} kali). Total saldo seluruh siswa saat ini ${rupiah(saldo.reduce((a, s) => a + s.saldo, 0))}.`
@@ -130,15 +192,15 @@
 
     return {
       sekolah: cfg.NAMA_SEKOLAH || "Sekolah", program: cfg.NAMA_PROGRAM || "Tabungan Hijau", lokasi: cfg.LOKASI || "",
-      periode: dari.toLocaleDateString("id-ID", { month: "long", year: "numeric" }),
-      kodePeriode: `${dari.getFullYear()}-${String(dari.getMonth() + 1).padStart(2, "0")}`,
+      periode: per.periode, kodePeriode: per.kodePeriode, jenis: per.jenis, namaJenis: per.nama,
+      satuanRincian: rinci.satuan, judulRincian: rinci.judul, kolomRincian: rinci.kolom,
       dibuat: new Date(),
       ringkas: {
         totalKg, totalNilai, totalTarik, jumlahSetor: setoran.length, jumlahTarik: penarikan.length,
         siswaTerlibat: siswaSet.size, rataSetor: setoran.length ? totalKg / setoran.length : 0,
         saldoBeredar: saldo.reduce((a, s) => a + s.saldo, 0), jumlahSiswa: saldo.length
       },
-      mingguan, perJenis, perKelas, perSiswa, sorotan, dampak: dampakPeriode,
+      rincian, perJenis, perKelas, perSiswa, sorotan, dampak: dampakPeriode,
       setoran, penarikan, saldo: saldo.slice().sort((a, b) => b.saldo - a.saldo)
     };
   }
@@ -382,23 +444,24 @@
   }
 
   // ---------- diagram
-  function grafikMingguan(pdf, lap, y) {
-    const x0 = M + 34, x1 = A4W - M, atas = y, bawah = y + 128;
-    const maks = Math.max(...lap.mingguan.map((m) => m.kg), 0.001);
+  function grafikRincian(pdf, lap, y) {
+    const x0 = M + 34, x1 = A4W - M, atas = y, bawah = y + 128, rapat = lap.rincian.length > 8;
+    const maks = Math.max(...lap.rincian.map((m) => m.kg), 0.001);
     const langkah = langkahRapi(maks), puncak = Math.max(langkah * Math.ceil(maks / langkah), langkah);
     for (let v = 0; v <= puncak + 1e-9; v += langkah) {
       const gy = bawah - (v / puncak) * (bawah - atas);
       pdf.garis(x0, gy, x1, gy, v === 0 ? "#9DB8A7" : "#E3ECDD", v === 0 ? 1 : 0.6);
       pdf.teks(v.toLocaleString("id-ID"), x0 - 6, gy + 3, { size: 7.5, warna: ABU, rata: "kanan" });
     }
-    const slot = (x1 - x0) / lap.mingguan.length, bw = Math.min(58, slot * 0.56);
-    const tertinggi = lap.mingguan.reduce((a, m, i) => (m.kg > lap.mingguan[a].kg ? i : a), 0);
-    lap.mingguan.forEach((m, i) => {
+    const slot = (x1 - x0) / lap.rincian.length, bw = Math.min(58, slot * 0.56);
+    const tertinggi = lap.rincian.reduce((a, m, i) => (m.kg > lap.rincian[a].kg ? i : a), 0);
+    lap.rincian.forEach((m, i) => {
       const cx = x0 + slot * i + slot / 2, h = (m.kg / puncak) * (bawah - atas);
       if (h > 0.5) pdf.kotak(cx - bw / 2, bawah - h, bw, h, i === tertinggi ? KUNING : HIJAU, Math.min(5, h / 2));
-      pdf.teks(kg(m.kg), cx, bawah - h - 5, { size: 8, tebal: true, warna: i === tertinggi ? "#8A5A00" : HIJAU, rata: "tengah" });
-      pdf.teks(m.label, cx, bawah + 13, { size: 8, tebal: true, warna: TEKS, rata: "tengah" });
-      pdf.teks(m.rentang, cx, bawah + 24, { size: 7, warna: ABU, rata: "tengah" });
+      // 12 batang (tahunan) terlalu sempit untuk "12,5 kg": cukup angkanya saja.
+      pdf.teks(rapat ? (Math.round(m.kg * 10) / 10).toLocaleString("id-ID") : kg(m.kg), cx, bawah - h - 5, { size: rapat ? 7.5 : 8, tebal: true, warna: i === tertinggi ? "#8A5A00" : HIJAU, rata: "tengah" });
+      pdf.teks(rapat ? m.pendek : m.label, cx, bawah + 13, { size: 8, tebal: true, warna: TEKS, rata: "tengah" });
+      if (!rapat) pdf.teks(m.rentang, cx, bawah + 24, { size: 7, warna: ABU, rata: "tengah" });
     });
     return bawah + 32;
   }
@@ -443,7 +506,7 @@
     const pdf = new Pdf(`Laporan Bank Sampah ${lap.sekolah} ${lap.periode}`);
     const r = lap.ringkas;
     pdf.baru();
-    kop(pdf, "LAPORAN BANK SAMPAH DIGITAL", lap.sekolah, `Program ${lap.program} · Periode ${lap.periode}`,
+    kop(pdf, "LAPORAN BANK SAMPAH DIGITAL", lap.sekolah, `Program ${lap.program} · Laporan ${lap.namaJenis.toLowerCase()} · ${lap.periode}`,
       `Dibuat ${tglJam(lap.dibuat)} · ${r.jumlahSiswa} siswa terdaftar`);
 
     const kw = (LK - 3 * 10) / 4, ky = 150;
@@ -467,8 +530,10 @@
     });
 
     let y = sy + hs + 24;
-    y = judulBagian(pdf, y, "Sampah terkumpul per minggu", "Berat dalam kilogram. Batang kuning menandai minggu tersibuk.");
-    y = grafikMingguan(pdf, lap, y + 8) + 18;
+    if (lap.rincian.length) {
+      y = judulBagian(pdf, y, "Sampah terkumpul " + lap.judulRincian.toLowerCase(), `Berat dalam kilogram. Batang kuning menandai ${lap.satuanRincian} tersibuk.`);
+      y = grafikRincian(pdf, lap, y + 8) + 18;
+    }
 
     const kolomKiri = M, kolomKanan = M + 282;
     judulBagian(pdf, y, "Komposisi jenis sampah");
@@ -871,7 +936,7 @@
   function excelLaporan(lap) {
     const r = lap.ringkas;
     const { g, S, kopLembar, tabelX } = alatExcel(lap.sekolah,
-      `Program ${lap.program} · Periode ${lap.periode} · Dibuat ${tglJam(lap.dibuat)}`, `Bank Sampah Digital · ${lap.sekolah} · ${lap.periode}`);
+      `Program ${lap.program} · Laporan ${lap.namaJenis.toLowerCase()} · ${lap.periode} · Dibuat ${tglJam(lap.dibuat)}`, `Bank Sampah Digital · ${lap.sekolah} · ${lap.periode}`);
 
     // ---- Ringkasan
     const R = new Lembar("Ringkasan");
@@ -909,12 +974,14 @@
       lap.perKelas.map((k) => [k.nama, k.kg, k.nilai, k.siswa, k.setoran, k.porsi]), ["tebal", "kg", "rp", "int", "int", "pct"], ["Total", "SUM", "SUM", "SUM", "SUM", "SUM"]);
     if (lap.perKelas.length) R.cf.push({ ref: `F${k0 + 2}:F${k0 + 1 + lap.perKelas.length}`, warna: KUNING });
     b += 2;
-    R.isi(b, 0, "Per minggu", S.bagian); b++;
-    const m0 = b;
-    b = tabelX(R, b, ["Minggu", "Tanggal", "Berat", "Nilai", "Setoran"],
-      lap.mingguan.map((m) => [m.label, m.rentang, m.kg, m.nilai, m.setoran]), ["tebal", "teks", "kg", "rp", "int"], ["Total", "", "SUM", "SUM", "SUM"]);
-    R.cf.push({ ref: `C${m0 + 2}:C${m0 + 1 + lap.mingguan.length}`, warna: HIJAU_MUDA });
-    b += 2;
+    if (lap.rincian.length) {
+      R.isi(b, 0, lap.judulRincian, S.bagian); b++;
+      const m0 = b;
+      b = tabelX(R, b, [lap.kolomRincian, lap.jenis === "tahun" ? "Tahun" : "Tanggal", "Berat", "Nilai", "Setoran"],
+        lap.rincian.map((m) => [m.label, m.rentang, m.kg, m.nilai, m.setoran]), ["tebal", "teks", "kg", "rp", "int"], ["Total", "", "SUM", "SUM", "SUM"]);
+      R.cf.push({ ref: `C${m0 + 2}:C${m0 + 1 + lap.rincian.length}`, warna: HIJAU_MUDA });
+      b += 2;
+    }
     R.isi(b, 0, "Penabung teratas", S.bagian); b++;
     tabelX(R, b, ["Nama", "Kelas", "Berat", "Nilai", "Setoran"],
       lap.perSiswa.slice(0, 10).map((s) => [s.nama, s.kelas, s.kg, s.nilai, s.setoran]), ["tebal", "teks", "kg", "rp", "int"]);
@@ -1085,6 +1152,6 @@
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
-  window.Laporan = { susun, siapkan, pakaiLogo, pdfLaporan, pdfBukuTabungan, pdfKelas, excelLaporan, excelCadangan, pdfKartu, svgQr,
+  window.Laporan = { susun, rentangPeriode, siapkan, pakaiLogo, pdfLaporan, pdfBukuTabungan, pdfKelas, excelLaporan, excelCadangan, pdfKartu, svgQr,
     dampak, AWALAN_QR, unduh, WARNA_JENIS };
 })();

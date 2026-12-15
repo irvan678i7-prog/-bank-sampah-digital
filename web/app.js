@@ -893,28 +893,43 @@
       <div class="donat-tengah"><b id="donat-nilai">${esc(kg(lap.ringkas.totalKg))}</b><span id="donat-label">total sampah</span></div></div>`;
   }
 
+  const JENIS_REKAP = { hari: "Harian", minggu: "Mingguan", bulan: "Bulanan", tahun: "Tahunan" };
   async function halamanRekap() {
-    const now = new Date();
-    const nilaiBulan = sessionGet("bulanRekap") || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    const [th, bl] = nilaiBulan.split("-").map(Number);
-    const dari = new Date(th, bl - 1, 1), sampai = new Date(th, bl, 1);
+    const now = new Date(), L0 = window.Laporan;
+    const kodeTgl = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const jenis = JENIS_REKAP[sessionGet("jenisRekap")] ? sessionGet("jenisRekap") : "bulan";
+    const cocok = /^(\d{4})-(\d{2})-(\d{2})$/.exec(sessionGet("tglRekap") || "");
+    let tgl = cocok ? new Date(+cocok[1], +cocok[2] - 1, +cocok[3]) : now;
+    if (isNaN(tgl) || tgl > now) tgl = now;
+    const { dari, sampai, pendek: labelPeriode } = L0.rentangPeriode(jenis, tgl);
     const [setoran, penarikan, saldo] = await Promise.all([api.setoranAntara(dari, sampai), api.penarikanAntara(dari, sampai), api.saldo()]);
-    const lap = window.Laporan.susun({ setoran, penarikan, saldo, dari, sampai, cfg: CFG });
+    const lap = L0.susun({ setoran, penarikan, saldo, dari, jenis, cfg: CFG });
     const r = lap.ringkas;
-    const maksMinggu = Math.max(...lap.mingguan.map((m) => m.kg), 0.001);
-    const mgSibuk = lap.mingguan.reduce((a, m, i) => (m.kg > lap.mingguan[a].kg ? i : a), 0);
+    const maksMinggu = Math.max(...lap.rincian.map((x) => x.kg), 0.001);
+    const mgSibuk = lap.rincian.reduce((a, x, i) => (x.kg > lap.rincian[a].kg ? i : a), 0);
     const maksKelas = lap.perKelas.length ? lap.perKelas[0].kg : 1;
-    const bisaMaju = sampai <= awalBulan(now);
+    const bisaMaju = sampai <= now;
+    const thIni = now.getFullYear();
+    const inputPeriode = jenis === "tahun"
+      ? `<select id="bulan" aria-label="Pilih tahun">${Array.from({ length: 10 }, (_, i) => thIni - i).concat(dari.getFullYear() < thIni - 9 ? [dari.getFullYear()] : [])
+          .map((t) => `<option value="${t}-01-01"${t === dari.getFullYear() ? " selected" : ""}>${t}</option>`).join("")}</select>`
+      : jenis === "bulan"
+        ? `<input id="bulan" type="month" value="${kodeTgl(dari).slice(0, 7)}" max="${kodeTgl(now).slice(0, 7)}" aria-label="Pilih bulan">`
+        : `<input id="bulan" type="date" value="${kodeTgl(jenis === "hari" ? dari : tgl)}" max="${kodeTgl(now)}" aria-label="${jenis === "hari" ? "Pilih tanggal" : "Pilih salah satu hari di minggu itu"}">`;
+    const SATUAN = { hari: "Hari", minggu: "Minggu", bulan: "Bulan", tahun: "Tahun" }[jenis];
     const daftarKelas = Array.from(new Set(saldo.map((s) => s.kelas).filter(Boolean))).sort((a, b) => a.localeCompare(b, "id", { numeric: true }));
     const kelasLap = daftarKelas.includes(sessionGet("kelasLaporan")) ? sessionGet("kelasLaporan") : "";
 
     tampil(`${kepala("Rekap & laporan", "Dampak " + lap.periode, CFG.NAMA_SEKOLAH)}
+      <div class="segmen jenis-rekap" role="group" aria-label="Jenis laporan">
+        ${Object.keys(JENIS_REKAP).map((k) => `<button type="button" data-jenis="${k}" aria-pressed="${k === jenis}">${JENIS_REKAP[k]}</button>`).join("")}
+      </div>
       <div class="pilih-bulan">
-        <button type="button" class="btn-ikon" id="bulan-mundur" aria-label="Bulan sebelumnya">‹</button>
-        <label class="input bulan-label" for="bulan"><span>${esc(lap.periode)}</span>
+        <button type="button" class="btn-ikon" id="bulan-mundur" aria-label="${SATUAN} sebelumnya">‹</button>
+        <label class="input bulan-label" for="bulan"><span>${esc(labelPeriode)}</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-          <input id="bulan" type="month" value="${esc(nilaiBulan)}" aria-label="Pilih bulan"></label>
-        <button type="button" class="btn-ikon" id="bulan-maju" aria-label="Bulan berikutnya" ${bisaMaju ? "" : "disabled"}>›</button>
+          ${inputPeriode}</label>
+        <button type="button" class="btn-ikon" id="bulan-maju" aria-label="${SATUAN} berikutnya" ${bisaMaju ? "" : "disabled"}>›</button>
       </div>
       <section class="hero" aria-label="Ringkasan">
         <div><div class="label">Total sampah anorganik</div><div class="big">${angkaAnim(r.totalKg, "kg")}</div></div>
@@ -925,7 +940,7 @@
           <div class="stat"><b>${angkaAnim(r.totalTarik, "rp")}</b><span>Ditarik</span></div>
         </div>
       </section>
-      <section class="card"><h2>Unduh laporan ${esc(lap.periode)}</h2>
+      <section class="card"><h2>Unduh laporan ${esc(lap.namaJenis.toLowerCase())} · ${esc(lap.periode)}</h2>
         <p class="small muted" style="margin:0">Untuk arsip sekolah dan laporan hibah. Berisi ringkasan, diagram, rincian setoran, penarikan, dan saldo seluruh siswa.</p>
         <div class="unduh-grid">
           <button type="button" class="unduh utama" data-unduh="pdf">${IKON_BERKAS.pdf}<span><b>PDF</b><small>Dengan diagram, siap cetak</small></span></button>
@@ -943,13 +958,13 @@
       </section>
       ${setoran.length ? `
       ${kartuDampak(lap.perJenis, "Dampak lingkungan " + lap.periode)}
-      <section class="card"><h2>Per minggu</h2><p class="small muted" style="margin:0">Ketuk batang untuk melihat rinciannya.</p>
-        <div class="kolom-grafik" role="group" aria-label="Berat sampah per minggu">
-          ${lap.mingguan.map((m, i) => `<button type="button" class="kolom${i === mgSibuk ? " sibuk" : ""}" data-mg="${i}" aria-pressed="${i === mgSibuk}" aria-label="${esc(m.label + ", " + kg(m.kg))}">
+      ${lap.rincian.length ? `<section class="card"><h2>${esc(lap.judulRincian)}</h2><p class="small muted" style="margin:0">Ketuk batang untuk melihat rinciannya.</p>
+        <div class="kolom-grafik${lap.rincian.length > 8 ? " rapat" : ""}" role="group" aria-label="Berat sampah ${esc(lap.judulRincian.toLowerCase())}">
+          ${lap.rincian.map((m, i) => `<button type="button" class="kolom${i === mgSibuk ? " sibuk" : ""}" data-mg="${i}" aria-pressed="${i === mgSibuk}" aria-label="${esc(m.label + ", " + kg(m.kg))}">
             <span class="angka">${esc((Math.round(m.kg * 10) / 10).toLocaleString("id-ID"))}</span>
             <i style="height:${Math.max(2, Math.round(m.kg / maksMinggu * 100))}%"></i><span class="lbl">${esc(m.pendek)}</span></button>`).join("")}
         </div>
-        <div class="detail-mg" id="detail-mg" aria-live="polite"></div></section>
+        <div class="detail-mg" id="detail-mg" aria-live="polite"></div></section>` : ""}
       <section class="card"><h2>Komposisi jenis sampah</h2><p class="small muted" style="margin:0">Ketuk jenis sampah untuk menyorotnya.</p>
         <div class="donat-wrap">${svgDonat(lap)}
           <div class="legenda">${lap.perJenis.map((j, i) => `<button type="button" class="leg" data-j="${i}" aria-pressed="false">
@@ -961,16 +976,20 @@
       </section>
       <section class="card sorotan-kartu"><h2>Sorotan</h2>
         <ul class="sorotan">${lap.sorotan.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></section>`
-      : `<div class="kosong">Belum ada setoran di bulan ini. Laporan tetap bisa diunduh untuk melihat saldo seluruh siswa.</div>`}`);
+      : `<div class="kosong">Belum ada setoran pada periode ini. Laporan tetap bisa diunduh untuk melihat saldo seluruh siswa.</div>`}`);
 
-    const geser = (n) => {
-      const d = new Date(th, bl - 1 + n, 1);
-      sessionSet("bulanRekap", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); route();
-    };
+    const pilihTgl = (d) => { sessionSet("tglRekap", kodeTgl(d > now ? now : d)); route(); };
+    const geser = (n) => pilihTgl(jenis === "hari" ? new Date(dari.getFullYear(), dari.getMonth(), dari.getDate() + n)
+      : jenis === "minggu" ? new Date(dari.getFullYear(), dari.getMonth(), dari.getDate() + 7 * n)
+      : jenis === "tahun" ? new Date(dari.getFullYear() + n, 0, 1) : new Date(dari.getFullYear(), dari.getMonth() + n, 1));
     $("#bulan-mundur").onclick = () => geser(-1);
     $("#bulan-maju").onclick = () => geser(1);
-    $("#bulan").onchange = (e) => { if (e.target.value) { sessionSet("bulanRekap", e.target.value); route(); } };
-    $("#bulan").onclick = (e) => { try { e.target.showPicker(); } catch (x) { /* browser lama: biarkan bawaan */ } };
+    $$("[data-jenis]").forEach((b) => b.onclick = () => { sessionSet("jenisRekap", b.dataset.jenis); route(); });
+    $("#bulan").onchange = (e) => {
+      const v = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(e.target.value || "");
+      if (v) pilihTgl(new Date(+v[1], +v[2] - 1, +(v[3] || 1)));
+    };
+    if (jenis !== "tahun") $("#bulan").onclick = (e) => { try { e.target.showPicker(); } catch (x) { /* browser lama: biarkan bawaan */ } };
 
     $$("[data-unduh]").forEach((b) => b.onclick = async () => {
       const t = b.dataset.unduh;
@@ -1004,13 +1023,14 @@
 
     if (!setoran.length) return;
     function pilihMinggu(i) {
-      const m = lap.mingguan[i];
+      const m = lap.rincian[i];
+      if (!m) return;
       $$("[data-mg]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.mg) === i)));
       $("#detail-mg").innerHTML = `<b>${esc(m.label)}</b> <span class="muted">(${esc(m.rentang)})</span><br>
         ${esc(kg(m.kg))} dari ${m.setoran} setoran · nilai ${esc(rupiah(m.nilai))}`;
     }
     $$("[data-mg]").forEach((b) => b.onclick = () => pilihMinggu(Number(b.dataset.mg)));
-    pilihMinggu(mgSibuk);
+    if (lap.rincian.length) pilihMinggu(mgSibuk);
 
     let aktif = -1;
     function sorotJenis(i) {
