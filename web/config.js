@@ -17,7 +17,7 @@ window.APP_CONFIG = {
   NAMA_SEKOLAH: "SMA Muhammadiyah Al-Ghifari",
   NAMA_PROGRAM: "Tabungan Hijau",
   LOKASI: "Batanghari",            // dicetak di kolom tanda tangan laporan PDF
-  SUPABASE_URL: "https://anokjuzhwvcrijvqpckj.supabase.co",
-  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFub2tqdXpod3ZjcmlqdnFwY2tqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyNDExMzUsImV4cCI6MjExMjgxNzEzNX0.hs2WfA-waFgPR9kbMK_rCiVEqp7x456O0j6EG9PHbmM",
+  SUPABASE_URL: "https://upnwvvzgcvutcvcmrxrg.supabase.co",
+  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVwbnd2dnpnY3Z1dGN2Y21yeHJnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczMTMzNjIsImV4cCI6MjExMjg4OTM2Mn0.5e9Rd2hJanKGdOC2XFGq0ge6FYrb1xW5PqAzCISWy0I",
   DOMAIN_SISWA: "siswa.banksampah.example"
 };
