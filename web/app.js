@@ -614,28 +614,49 @@
   async function halamanKartu() {
     const daftar = (await api.saldo()).filter((s) => s.nis);
     const kelas = Array.from(new Set(daftar.map((s) => s.kelas))).sort((a, b) => a.localeCompare(b, "id", { numeric: true }));
-    const pilihan = sessionGet("kelasKartu") || "";
+    let pilihan = sessionGet("kelasKartu") || "", ke = 0;
+    if (!kelas.includes(pilihan)) pilihan = "";
+    const isiKelas = () => daftar.filter((s) => !pilihan || s.kelas === pilihan).sort((a, b) => a.kelas.localeCompare(b.kelas, "id", { numeric: true }) || a.nama.localeCompare(b.nama, "id"));
+    const IKON_LANGKAH = ['<path d="M12 5v14M5 12h14"/><circle cx="12" cy="12" r="10"/>', IKON_KAMERA.replace(/^<svg[^>]*>|<\/svg>$/g, ""), '<path d="M20 6L9 17l-5-5"/>'];
     tampil(`${kepala("Kartu siswa", "Kartu QR bank sampah", "Petugas cukup memindai kartu, tanpa mengetik nama.")}
-      <section class="card"><h2>Cetak kartu</h2>
-        <p class="small muted" style="margin:0">Satu halaman A4 berisi 8 kartu seukuran KTP. Cetak, gunting, lalu bagikan ke siswa. Siswa juga bisa menunjukkan QR dari menu <b>Kartu saya</b> di akunnya.</p>
-        <div class="field"><label for="pilih-kelas">Kelas</label>
-          <select class="input" id="pilih-kelas">
-            <option value="">Semua kelas (${daftar.length} siswa)</option>
-            ${kelas.map((k) => `<option value="${esc(k)}"${k === pilihan ? " selected" : ""}>Kelas ${esc(k)} (${daftar.filter((s) => s.kelas === k).length} siswa)</option>`).join("")}
-          </select></div>
-        <button class="btn btn-hijau" id="unduh-kartu" type="button" ${daftar.length ? "" : "disabled"}>${IKON_UNDUH} Unduh Kartu (PDF)</button>
-      </section>
+      ${daftar.length ? `<section class="card"><h2>Cetak kartu</h2>
+        ${kelas.length > 1 ? `<div class="saring" role="group" aria-label="Pilih kelas">
+          ${["", ...kelas].map((k) => `<button type="button" class="chip" data-kelas-kartu="${esc(k)}" aria-pressed="${k === pilihan}">${k ? "Kelas " + esc(k) : "Semua kelas"}</button>`).join("")}</div>` : ""}
+        <div class="pratinjau-kartu" id="pratinjau-kartu" aria-live="polite"></div>
+        <p class="small muted" id="info-kartu" style="margin:0"></p>
+        <button class="btn btn-hijau" id="unduh-kartu" type="button">${IKON_UNDUH} <span>Unduh Kartu (PDF)</span></button>
+      </section>` : `<div class="kosong">Belum ada siswa ber-NIS.</div>`}
       <section class="card"><h2>Cara memindai</h2>
-        <ol class="langkah">
-          <li>Buka menu <b>Setor</b> (atau <b>Tarik</b> untuk admin).</li>
-          <li>Ketuk tombol <b>Pindai</b> di samping kolom nama siswa, lalu izinkan kamera.</li>
-          <li>Arahkan kamera ke QR. Nama siswa langsung terpilih.</li>
-        </ol></section>
-      ${daftar.length ? "" : `<div class="kosong">Belum ada siswa ber-NIS.</div>`}`);
-    $("#pilih-kelas").onchange = (e) => sessionSet("kelasKartu", e.target.value);
+        <ol class="langkah-ikon">
+          ${["Buka menu <b>Setor</b> (atau <b>Tarik</b> untuk admin).", "Ketuk tombol <b>Pindai</b> di samping kolom nama siswa, lalu izinkan kamera.", "Arahkan kamera ke QR. Nama siswa langsung terpilih."]
+            .map((t, i) => `<li><span class="lencana">${SVG(IKON_LANGKAH[i])}</span><span><small>Langkah ${i + 1}</small><span>${t}</span></span></li>`).join("")}
+        </ol>
+        <p class="small muted" style="margin:0">Siswa juga bisa menunjukkan QR dari menu <b>Kartu saya</b> di akunnya.</p></section>`);
+    if (!daftar.length) return;
+    // Pratinjau meniru kartu di PDF; ‹ › untuk melihat kartu siswa lain.
+    async function gambarKartu() {
+      const isi = isiKelas(), s = isi[ke = (ke + isi.length) % isi.length], hal = Math.ceil(isi.length / 8);
+      $("#info-kartu").innerHTML = `<b>${isi.length} kartu</b> · ${hal} halaman A4 (8 kartu seukuran KTP per halaman). Cetak, gunting, lalu bagikan ke siswa.`;
+      $("#unduh-kartu span").textContent = `Unduh ${isi.length} Kartu (PDF)`;
+      let qr = "";
+      try { await siapQr(); qr = window.Laporan.svgQr(s.nis, "Kode QR " + s.nama); } catch (e) { /* pratinjau tanpa QR */ }
+      $("#pratinjau-kartu").innerHTML = `<div class="kartu-qr">
+          <div class="kartu-kepala"><img src="icons/logo-sekolah.png" alt="" width="34" height="34"><span><b>KARTU BANK SAMPAH</b><small>${esc(CFG.NAMA_SEKOLAH || "")}</small></span></div>
+          <div class="kartu-badan"><div class="kartu-data"><b>${esc(s.nama)}</b><small>Kelas</small><span>${esc(s.kelas)}</span><small>NIS</small><span>${esc(s.nis)}</span></div>
+            <div class="kartu-kode">${qr}</div></div>
+          <div class="kartu-kaki">${esc(CFG.NAMA_PROGRAM || "Tabungan Hijau")}</div></div>
+        ${isi.length > 1 ? `<div class="kartu-geser"><button type="button" class="btn-ikon" data-geser="-1" aria-label="Kartu sebelumnya">‹</button>
+          <span class="small muted">Contoh ${ke + 1} dari ${isi.length}</span><button type="button" class="btn-ikon" data-geser="1" aria-label="Kartu berikutnya">›</button></div>` : ""}`;
+      $$("[data-geser]").forEach((b) => b.onclick = () => { ke += Number(b.dataset.geser); gambarKartu(); });
+    }
+    $$("[data-kelas-kartu]").forEach((b) => b.onclick = () => {
+      pilihan = b.dataset.kelasKartu; ke = 0; sessionSet("kelasKartu", pilihan);
+      $$("[data-kelas-kartu]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); gambarKartu();
+    });
+    gambarKartu();
     $("#unduh-kartu").onclick = async (e) => {
       const tombol = e.currentTarget;
-      const k = $("#pilih-kelas").value, isi = daftar.filter((s) => !k || s.kelas === k).sort((a, b) => a.kelas.localeCompare(b.kelas, "id", { numeric: true }) || a.nama.localeCompare(b.nama, "id"));
+      const k = pilihan, isi = isiKelas();
       sibuk(tombol, true, "Membuat kartu…");
       try {
         await unduhKartu(isi, `Kartu-Bank-Sampah-${k ? "Kelas-" + namaFile(k) : "Semua-Kelas"}.pdf`, `Kartu Bank Sampah · ${k ? "Kelas " + k : "Semua kelas"}`);
@@ -884,18 +905,25 @@
     function render() {
       const isi = $("#isi-tarik");
       if (!pilih) {
+        // Pintasan: siswa dengan saldo terbesar (yang paling mungkin menarik).
+        const teratas = daftar.filter((s) => s.saldo > 0).sort((a, b) => b.saldo - a.saldo).slice(0, 4);
         isi.innerHTML = `<div class="card"><div class="field"><label for="cari-tarik">Pilih siswa</label>
           <div class="cari-pindai"><input class="input" id="cari-tarik" type="search" placeholder="Ketik nama, kelas, atau NIS" autocomplete="off">
             <button type="button" class="btn-pindai" id="pindai" aria-label="Pindai kartu QR siswa">${IKON_KAMERA}<span>Pindai</span></button></div></div>
-          <div class="list" id="hasil-tarik"></div></div>`;
+          <div class="list" id="hasil-tarik"></div>
+          ${teratas.length ? `<div class="pintas-siswa"><div class="lbl small muted">Saldo terbesar</div>
+            <div class="pintas-grid">${teratas.map((s) => `<button type="button" class="pintas" data-pintas="${esc(s.siswa_id)}">${lencanaSiswa(s.nama)}
+              <span><b>${esc(s.nama)}</b><small>Kelas ${esc(s.kelas)}</small><em>${esc(rupiah(s.saldo))}</em></span></button>`).join("")}</div></div>` : ""}</div>`;
         pasangPencarian($("#cari-tarik"), $("#hasil-tarik"), daftar, (s) => { pilih = s; render(); }, true);
+        $$("[data-pintas]").forEach((b) => b.onclick = () => { pilih = daftar.find((s) => s.siswa_id === b.dataset.pintas); render(); });
+        $("#cari-tarik").addEventListener("input", (e) => { const p = $(".pintas-siswa"); if (p) p.hidden = !!e.target.value.trim(); });
         $("#pindai").onclick = () => pindaiKartu(daftar, (s) => { pilih = s; render(); });
         return;
       }
       const cepat = [5000, 10000, 20000, 50000].filter((v) => v < pilih.saldo);
       isi.innerHTML = `<section class="hero" aria-label="Saldo siswa">
           <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
-            <div><div style="font-size:18px;font-weight:700">${esc(pilih.nama)}</div><div class="label">Kelas ${esc(pilih.kelas)}${pilih.nis ? " · NIS " + esc(pilih.nis) : ""}</div></div>
+            <div class="tarik-siswa">${lencanaSiswa(pilih.nama)}<div><div style="font-size:18px;font-weight:700">${esc(pilih.nama)}</div><div class="label">Kelas ${esc(pilih.kelas)}${pilih.nis ? " · NIS " + esc(pilih.nis) : ""}</div></div></div>
             <button type="button" class="badge" id="ganti" style="border:none;color:#fff;cursor:pointer;min-height:36px">Ganti siswa</button></div>
           <div><div class="label">Saldo saat ini</div><div class="big">${angkaAnim(pilih.saldo, "rp")}</div></div>
         </section>
@@ -904,13 +932,14 @@
           <div class="field"><label for="jumlah">Jumlah penarikan (Rp)</label>
             <input class="input input-besar" id="jumlah" inputmode="numeric" placeholder="0" autocomplete="off"></div>
           <div class="chips" role="group" aria-label="Isi cepat">
-            ${cepat.map((v) => `<button type="button" class="chip" data-isi="${v}">${esc(rupiah(v))}</button>`).join("")}
-            <button type="button" class="chip" data-isi="${pilih.saldo}">Semua saldo</button></div>
+            ${cepat.map((v) => `<button type="button" class="chip" data-isi="${v}" aria-pressed="false">${esc(rupiah(v))}</button>`).join("")}
+            <button type="button" class="chip" data-isi="${pilih.saldo}" aria-pressed="false">Semua saldo</button></div>
           <div class="field"><label for="ket">Keterangan (opsional)</label>
             <input class="input" id="ket" placeholder="Misal: diambil tunai" autocomplete="off"></div>
           <div class="ringkas"><div><div class="small muted">Sisa saldo setelah ditarik</div>
             <div class="small muted" id="rumus-tarik">${esc(rupiah(pilih.saldo))} − Rp 0</div></div>
-            <div class="nilai" id="sisa">${esc(rupiah(pilih.saldo))}</div></div>
+            <div class="nilai" id="sisa">${esc(rupiah(pilih.saldo))}</div>
+            <div class="bar sisa-bar" aria-hidden="true"><i id="bar-sisa" style="width:100%"></i></div></div>
           <div class="pesan-error" id="err" role="alert"></div>
           <div id="konfirmasi"></div>
           <button class="btn btn-utama" type="submit" id="tombol-tarik">Tarik Saldo</button>
@@ -923,6 +952,9 @@
         const j = rupiahInput(jumlahEl.value) || 0, sisa = pilih.saldo - j;
         $("#sisa").textContent = rupiah(sisa);
         $("#sisa").classList.toggle("sisa-minus", sisa < 0);
+        $("#bar-sisa").style.width = Math.max(0, Math.min(100, sisa / pilih.saldo * 100)) + "%";
+        $("#bar-sisa").classList.toggle("habis", sisa < 0);
+        $$("[data-isi]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.isi) === j)));
         $("#rumus-tarik").textContent = `${rupiah(pilih.saldo)} − ${rupiah(j)}`;
         $("#konfirmasi").innerHTML = ""; $("#tombol-tarik").hidden = false;
       }
