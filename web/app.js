@@ -144,7 +144,9 @@
     const ket = (tampilNama ? `Kelas ${esc(r.kelas)} · ${esc(r.jenis)}` : `${esc(tgl(r.waktu))} · +${esc(rupiah(r.nilai))}`) + oleh;
     const batal = bisaBatal ? tombol("setor", `${r.jenis} ${kg(r.berat_kg)} (${rupiah(r.nilai)})${r.nama ? " milik " + r.nama : ""}`,
       `Batalkan setoran ${r.jenis} ${kg(r.berat_kg)}`) : "";
-    return `<div class="row"><div class="kiri"><div class="nama">${judul}</div><div class="ket">${ket}</div></div>
+    // Ketuk setoran untuk melihat struknya (dipasang oleh pasangStruk).
+    return `<div class="row"><button type="button" class="kiri" data-struk="${esc(r.id)}" aria-label="Lihat struk setoran ${esc(r.jenis + " " + kg(r.berat_kg) + ", " + tgl(r.waktu))}">
+      <span class="nama">${judul}</span><span class="ket">${ket}</span></button>
       <div class="kanan${batal ? " dengan-aksi" : ""}"><span>${esc(kg(r.berat_kg))}</span>${batal}</div></div>`;
   }
   // Tombol batalkan setoran/penarikan (khusus admin). Minta konfirmasi dulu.
@@ -171,6 +173,53 @@
           route();
         } catch (x) { toast(x.message, true); k.remove(); }
       };
+    });
+  }
+  // ------------------------------------------------------------ struk setoran
+  // r: baris setoran (+ nama/kelas/nis siswa); r.saldo hanya ada tepat setelah menyetor.
+  function isiStruk(r) {
+    const b = [["No. setoran", "S-" + String(r.id).replace(/^s/, "")], ["Waktu", tglJam(r.waktu)], ["Nama", r.nama],
+      ["Kelas", r.kelas + (r.nis ? " · NIS " + r.nis : "")], ["Jenis sampah", r.jenis], ["Berat", kg(r.berat_kg)]];
+    if (isFinite(r.harga_per_kg)) b.push(["Harga", rupiah(r.harga_per_kg) + "/kg"]);
+    b.push(["Nilai setoran", rupiah(r.nilai)]);
+    if (r.saldo != null) b.push(["Saldo sekarang", rupiah(r.saldo)]);
+    if (r.petugas) b.push(["Dicatat oleh", r.petugas]);
+    return b;
+  }
+  function bukaStruk(r) {
+    const baris = isiStruk(r);
+    const teks = `*Struk Setoran Bank Sampah*\n${CFG.NAMA_SEKOLAH || ""}\n\n` + baris.map(([k, v]) => `${k}: ${v}`).join("\n") + "\n\nTerima kasih sudah menabung sampah!";
+    const d = document.createElement("dialog");
+    d.className = "struk-dialog"; d.setAttribute("aria-labelledby", "struk-judul");
+    d.innerHTML = `<div class="struk">
+        <div class="struk-kepala"><img src="icons/logo-sekolah.png" alt="" width="44" height="44">
+          <div><b>Bank Sampah</b><small>${esc(CFG.NAMA_SEKOLAH || "")}</small></div></div>
+        <h2 id="struk-judul">Struk Setoran</h2>
+        <dl>${baris.map(([k, v]) => `<div${k === "Nilai setoran" ? ' class="utama"' : ""}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+        <p class="small">Terima kasih sudah menabung sampah!</p></div>
+      <div class="struk-aksi">
+        <div class="grid2"><a class="btn btn-hijau" href="https://wa.me/?text=${encodeURIComponent(teks)}" target="_blank" rel="noopener">WhatsApp</a>
+          <button type="button" class="btn btn-garis" data-k="cetak">Cetak</button></div>
+        <button type="button" class="btn-teks" data-k="tutup">Tutup</button></div>`;
+    document.body.appendChild(d);
+    const tutup = () => { if (d.open) d.close(); };
+    const selesaiCetak = () => document.body.classList.remove("cetak-struk");
+    d.addEventListener("close", () => { selesaiCetak(); window.removeEventListener("hashchange", tutup); d.remove(); });
+    window.addEventListener("hashchange", tutup);
+    d.addEventListener("click", (e) => { if (e.target === d) tutup(); });   // ketuk di luar kotak
+    d.querySelector('[data-k="tutup"]').onclick = tutup;
+    d.querySelector('[data-k="cetak"]').onclick = () => {
+      document.body.classList.add("cetak-struk");
+      window.addEventListener("afterprint", selesaiCetak, { once: true });
+      window.print();
+    };
+    d.showModal();
+  }
+  // tambahan: data siswa untuk riwayat yang barisnya tidak memuat nama/kelas.
+  function pasangStruk(akar, daftar, tambahan) {
+    $$("[data-struk]", akar).forEach((b) => b.onclick = () => {
+      const r = daftar.find((x) => x.id === b.dataset.struk);
+      if (r) bukaStruk({ ...r, ...(tambahan || {}) });
     });
   }
   const awalBulan = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
@@ -391,7 +440,13 @@
   async function halamanSiswa() {
     const [s, riwayat] = await Promise.all([api.saldoSatu(pengguna.siswa_id), api.riwayat(pengguna.siswa_id)]);
     if (!s) throw new Error("Data siswa tidak ditemukan. Hubungi admin bank sampah.");
+    // Setoran baru sejak siswa terakhir membuka aplikasi (dicatat per akun di perangkat ini).
+    const kunciLihat = "bank-sampah-lihat-" + pengguna.id, setoranSaya = riwayat.filter((r) => r.tipe === "setor");
+    let lihat = null; try { lihat = localStorage.getItem(kunciLihat); } catch (e) { /* abaikan */ }
+    const baru = lihat ? setoranSaya.filter((r) => new Date(r.waktu) > new Date(lihat)) : [];
+    if (setoranSaya.length) try { localStorage.setItem(kunciLihat, setoranSaya[0].waktu); } catch (e) { /* abaikan */ }
     tampil(`${kepala(sapaan(), s.nama, "Kelas " + s.kelas + " · NIS " + s.nis)}
+      ${baru.length ? `<div class="kilat" role="status"><b>${baru.length} setoran baru</b> sejak terakhir kamu membuka: +${esc(rupiah(baru.reduce((a, r) => a + r.nilai, 0)))}. Ketuk setoran di Riwayat untuk melihat struknya.</div>` : ""}
       <div class="susun">
       <section class="hero" aria-label="Saldo">
         <div><div class="label">Saldo tabunganmu</div><div class="big">${angkaAnim(s.saldo, "rp")}</div></div>
@@ -418,6 +473,8 @@
       <button class="btn btn-keluar" id="keluar" type="button">${IKON_KELUAR} Keluar</button>
       </div>`);
     pasangLevel(s.total_kg);
+    pasangStruk(view, riwayat, { nama: s.nama, kelas: s.kelas, nis: s.nis });
+    baru.forEach((r) => { const b = $(`[data-struk="${r.id}"]`); if (b) b.closest(".row").classList.add("baru"); });
     pasangFormSandi();
     $("#kartu-saya").onclick = async (e) => {
       const b = e.currentTarget, kotak = $("#qr-saya"), buka = kotak.hidden;
@@ -637,6 +694,7 @@
         ${terbaru.length ? terbaru.map((r) => barisTransaksi(r, true, admin, true)).join("") : `<div class="kosong">Belum ada setoran. Mulai dari menu Setor.</div>`}
       </section>`);
     if (admin) pasangBatal(view);
+    pasangStruk(view, terbaru);
   }
 
   // ------------------------------------------------------------ pilih siswa (dipakai Setor & Tarik)
@@ -660,6 +718,7 @@
     let pilihJenis = null;
     tampil(`
       ${kepala("Input setoran", "Catat setoran sampah")}
+      <div id="struk-terakhir"></div>
       <form class="card" id="form-setor" novalidate>
         <div class="field">
           <label for="cari-siswa">Nama siswa</label>
@@ -719,9 +778,16 @@
       const tombol = ev.target.querySelector('button[type="submit"]');
       sibuk(tombol, true);
       try {
-        const hasil = await api.setor({ siswa_id: pilihSiswa.siswa_id, jenis_id: pilihJenis, berat_kg: Math.round(berat * 100) / 100 });
+        const beratKg = Math.round(berat * 100) / 100;
+        const hasil = await api.setor({ siswa_id: pilihSiswa.siswa_id, jenis_id: pilihJenis, berat_kg: beratKg });
         rayakan(`+${rupiah(hasil.nilai)}`, `${pilihSiswa.nama} · ${kg(berat)} tersimpan`);
         pilihSiswa.saldo += hasil.nilai;
+        const struk = { ...hasil, nama: pilihSiswa.nama, kelas: pilihSiswa.kelas, nis: pilihSiswa.nis,
+          jenis: jenis.find((x) => x.id === pilihJenis).nama, berat_kg: beratKg, saldo: pilihSiswa.saldo };
+        $("#struk-terakhir").innerHTML = `<section class="card struk-terakhir" role="status"><div><b>Tersimpan: ${esc(struk.nama)}</b>
+          <div class="small muted">${esc(struk.jenis)} ${esc(kg(beratKg))} · +${esc(rupiah(hasil.nilai))} · saldo ${esc(rupiah(struk.saldo))}</div></div>
+          <button type="button" class="btn btn-garis" id="lihat-struk">Struk</button></section>`;
+        $("#lihat-struk").onclick = () => bukaStruk(struk);
         pilihSiswa = null; gambarSiswa(); cari.value = ""; $("#berat").value = ""; hitung();
       } catch (e) { err.textContent = e.message; }
       finally { sibuk(tombol, false); }
@@ -874,6 +940,7 @@
       finally { sibuk(tombol, false); }
     };
     if (admin) pasangBatal(view);
+    pasangStruk(view, riwayat, { nama: s.nama, kelas: s.kelas, nis: s.nis });
   }
 
   // ------------------------------------------------------------ rekap & laporan
@@ -1370,7 +1437,7 @@
   // ------------------------------------------------------------ kelola / akun
   async function halamanKelola() {
     const admin = pengguna.peran === "admin";
-    const jenis = await api.jenis();
+    const jenis = await api.jenis(admin);
     const tautan = (h, ikon, nama, ket) => `<a class="row tautan" href="${h}"><svg viewBox="0 0 24 24" aria-hidden="true">${ikon}</svg><span class="kiri"><span class="nama">${nama}</span>
         <span class="ket">${ket}</span></span><span class="kanan" aria-hidden="true">›</span></a>`;
     tampil(`${kepala(admin ? "Kelola" : "Akun", admin ? "Pengaturan bank sampah" : "Akun saya", pengguna.nama + " · " + NAMA_PERAN[pengguna.peran])}
@@ -1382,33 +1449,59 @@
         ${tautan("#/kartu", IKON.kartu, "Kartu QR siswa", "Cetak kartu untuk dipindai saat menyetor")}
       </div>` : ""}
       <form class="card" id="form-harga" novalidate>
-        <h2>Harga sampah per kg</h2>
-        <p class="small muted" style="margin:0">${admin ? "Harga baru hanya berlaku untuk setoran berikutnya." : "Hanya admin yang bisa mengubah harga."}</p>
-        ${admin ? jenis.map((j) => `<div class="field"><label for="h${j.id}">${esc(j.nama)} (Rp/kg)</label>
-          <input class="input" id="h${j.id}" data-harga="${j.id}" inputmode="numeric" value="${Number(j.harga_per_kg).toLocaleString("id-ID")}"></div>`).join("")
+        <h2>${admin ? "Jenis &amp; harga sampah" : "Harga sampah per kg"}</h2>
+        <p class="small muted" style="margin:0">${admin ? "Harga baru hanya berlaku untuk setoran berikutnya. Jenis yang tidak dicentang <b>Dipakai</b> tidak muncul di menu Setor; riwayat dan laporannya tetap ada." : "Hanya admin yang bisa mengubah harga."}</p>
+        ${admin ? jenis.map((j) => `<div class="jenis-baris${j.aktif ? "" : " nonaktif"}"><div class="field"><label for="h${j.id}">${esc(j.nama)} (Rp/kg)${j.aktif ? "" : " · tidak dipakai"}</label>
+          <input class="input" id="h${j.id}" data-harga="${j.id}" inputmode="numeric" value="${Number(j.harga_per_kg).toLocaleString("id-ID")}"></div>
+          <label class="cek"><input type="checkbox" data-aktif="${j.id}"${j.aktif ? " checked" : ""}> Dipakai</label></div>`).join("")
           : `<div class="daftar-harga">${jenis.map((j) => `<div><span>${esc(j.nama)}</span><b>${esc(rupiah(j.harga_per_kg))}<small>/kg</small></b></div>`).join("")}</div>`}
-        ${admin ? `<button class="btn btn-hijau" type="submit">Simpan Harga</button>` : ""}
+        ${admin ? `<button class="btn btn-hijau" type="submit">Simpan</button>` : ""}
       </form>
+      ${admin ? `<form class="card" id="form-jenis" novalidate><h2>Tambah jenis sampah</h2>
+        <div class="grid2"><div class="field"><label for="j-nama">Nama jenis</label>
+            <input class="input" id="j-nama" maxlength="30" placeholder="Misal: Botol kaca" autocomplete="off"></div>
+          <div class="field"><label for="j-harga">Harga (Rp/kg)</label>
+            <input class="input" id="j-harga" data-harga-baru inputmode="numeric" placeholder="0" autocomplete="off"></div></div>
+        <div class="pesan-error" id="err-jenis" role="alert"></div>
+        <button class="btn btn-garis" type="submit">Tambah Jenis</button></form>` : ""}
       ${formSandi()}
       <button class="btn btn-keluar" id="keluar" type="button">${IKON_KELUAR} Keluar</button>
       ${api.mode === "demo" ? `<button class="btn btn-bahaya" id="reset" type="button">Kembalikan data contoh</button>` : ""}`);
 
-    $$("[data-harga]").forEach((inp) => inp.oninput = () => {
+    $$("[data-harga],[data-harga-baru]").forEach((inp) => inp.oninput = () => {
       const v = rupiahInput(inp.value); inp.value = isFinite(v) ? v.toLocaleString("id-ID") : "";
     });
+    const HARGA_MAKS = 10000000;
     if (admin) $("#form-harga").onsubmit = async (ev) => {
       ev.preventDefault();
-      const tombol = ev.target.querySelector("button"); sibuk(tombol, true);
+      const ubah = [];
+      for (const j of jenis) {
+        const h = rupiahInput($(`[data-harga="${j.id}"]`).value), aktif = $(`[data-aktif="${j.id}"]`).checked;
+        if (!(h >= 0) || h > HARGA_MAKS) { toast(`Harga ${j.nama} tidak valid (0 sampai ${rupiah(HARGA_MAKS)}).`, true); return; }
+        const u = {};
+        if (h !== j.harga_per_kg) u.harga_per_kg = h;
+        if (aktif !== j.aktif) u.aktif = aktif;
+        if (Object.keys(u).length) ubah.push([j, u]);
+      }
+      if (!$$("[data-aktif]").some((c) => c.checked)) { toast("Minimal satu jenis sampah harus dipakai.", true); return; }
+      if (!ubah.length) { toast("Tidak ada perubahan."); return; }
+      const tombol = ev.target.querySelector('button[type="submit"]'); sibuk(tombol, true);
       try {
-        for (const inp of $$("[data-harga]")) {
-          const id = Number(inp.dataset.harga), h = rupiahInput(inp.value);
-          const lama = jenis.find((j) => j.id === id);
-          if (!(h >= 0)) throw new Error("Harga " + lama.nama + " tidak valid.");
-          if (h !== lama.harga_per_kg) { await api.ubahHarga(id, h); lama.harga_per_kg = h; }
-        }
-        toast("Harga tersimpan");
-      } catch (e) { toast(e.message, true); }
-      finally { sibuk(tombol, false); }
+        for (const [j, u] of ubah) { await api.ubahJenis(j.id, u); Object.assign(j, u); }
+        kilat = "Jenis dan harga sampah tersimpan."; route();
+      } catch (e) { toast(e.message, true); sibuk(tombol, false); }
+    };
+    if (admin) $("#form-jenis").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const err = $("#err-jenis"), nama = $("#j-nama").value.trim().replace(/\s+/g, " "), isiHarga = $("#j-harga").value.trim();
+      const h = isiHarga ? rupiahInput(isiHarga) : 0;
+      err.textContent = "";
+      if (!nama) { err.textContent = "Isi nama jenis sampah."; return $("#j-nama").focus(); }
+      if (jenis.some((j) => j.nama.toLowerCase() === nama.toLowerCase())) { err.textContent = "Jenis sampah dengan nama itu sudah ada."; return $("#j-nama").focus(); }
+      if (!(h >= 0) || h > HARGA_MAKS) { err.textContent = `Harga 0 sampai ${rupiah(HARGA_MAKS)}.`; return $("#j-harga").focus(); }
+      const tombol = ev.target.querySelector('button[type="submit"]'); sibuk(tombol, true, "Menambah…");
+      try { await api.tambahJenis(nama, h); kilat = `Jenis sampah ${nama} ditambahkan dan langsung muncul di menu Setor.`; route(); }
+      catch (e) { err.textContent = e.message; sibuk(tombol, false); }
     };
     pasangFormSandi();
     $("#keluar").onclick = keluar;

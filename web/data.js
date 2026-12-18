@@ -4,9 +4,9 @@
 //  - demoApi:     data contoh di browser (mode demo)
 // Bentuk data:
 //  sesi:      {id, email, nama, peran:'admin'|'petugas'|'siswa', siswa_id}
-//  jenis:     {id, nama, harga_per_kg}
+//  jenis:     {id, nama, harga_per_kg, aktif}
 //  saldo:     {siswa_id, nama, kelas, nis, total_kg, total_nilai, total_tarik, saldo}
-//  transaksi: {id, tipe:'setor'|'tarik', waktu, nama, kelas, nis, jenis, berat_kg, nilai, keterangan, petugas}
+//  transaksi: {id, tipe:"setor"|"tarik", waktu, nama, kelas, nis, jenis, berat_kg, nilai, harga_per_kg, keterangan, petugas}
 //  pengguna:  {id, nama, peran, email, siswa_id, siswa:{nis, kelas, aktif}}
 // ================================================================
 (function () {
@@ -22,6 +22,7 @@
     if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return "Tidak ada koneksi internet. Coba lagi.";
     if (/rate limit/i.test(msg)) return "Terlalu banyak percobaan masuk. Tunggu beberapa menit.";
     if (/duplicate key.*nis/i.test(msg)) return "NIS sudah dipakai siswa lain.";
+    if (/duplicate key.*jenis_sampah/i.test(msg)) return "Jenis sampah dengan nama itu sudah ada.";
     if (/already been registered|already registered|email_exists/i.test(msg)) return "Email atau NIS sudah terdaftar.";
     if (/Password should be at least|weak_password/i.test(msg)) return "Kata sandi minimal 6 karakter.";
     if (/same_password|should be different/i.test(msg)) return "Kata sandi baru harus berbeda dari yang lama.";
@@ -53,7 +54,7 @@
       id: "s" + r.id, tipe: "setor", waktu: r.dibuat_pada,
       nama: r.siswa ? r.siswa.nama : "", kelas: r.siswa ? r.siswa.kelas : "", nis: r.siswa ? r.siswa.nis || "" : "",
       jenis: r.jenis_sampah ? r.jenis_sampah.nama : "", berat_kg: Number(r.berat_kg), nilai: Number(r.nilai),
-      petugas: r.petugas_nama || ""
+      harga_per_kg: Number(r.harga_per_kg), petugas: r.petugas_nama || ""
     });
     const petaTarik = (r) => ({
       id: "t" + r.id, tipe: "tarik", waktu: r.dibuat_pada, nilai: Number(r.jumlah), keterangan: r.keterangan || "",
@@ -100,12 +101,18 @@
         return d.map(petaTarik);
       },
 
-      async jenis() {
-        return ok(await sb.from("jenis_sampah").select("id,nama,harga_per_kg").eq("aktif", true).order("id"));
+      // semua: termasuk jenis yang dinonaktifkan (untuk pengaturan admin).
+      async jenis(semua) {
+        let q = sb.from("jenis_sampah").select("id,nama,harga_per_kg,aktif").order("id");
+        if (!semua) q = q.eq("aktif", true);
+        return ok(await q);
       },
-      async ubahHarga(id, harga) {
-        const d = ok(await sb.from("jenis_sampah").update({ harga_per_kg: harga }).eq("id", id).select("id"));
-        if (!d.length) throw new Error("Hanya admin yang boleh mengubah harga.");
+      async ubahJenis(id, ubah) {
+        const d = ok(await sb.from("jenis_sampah").update(ubah).eq("id", id).select("id"));
+        if (!d.length) throw new Error("Hanya admin yang boleh mengubah jenis sampah.");
+      },
+      async tambahJenis(nama, harga_per_kg) {
+        ok(await sb.from("jenis_sampah").insert({ nama, harga_per_kg }));
       },
       async saldo() {
         const rows = await semua(() => sb.from("saldo_siswa").select("*").eq("aktif", true).order("nama"));
@@ -116,8 +123,9 @@
         return d ? normSaldo(d) : null;
       },
       async setor({ siswa_id, jenis_id, berat_kg }) {
-        const d = ok(await sb.from("setoran").insert({ siswa_id, jenis_id, berat_kg }).select("nilai").single());
-        return { nilai: Number(d.nilai) };
+        const d = ok(await sb.from("setoran").insert({ siswa_id, jenis_id, berat_kg })
+          .select("id,nilai,harga_per_kg,dibuat_pada,petugas_nama").single());
+        return { id: "s" + d.id, nilai: Number(d.nilai), harga_per_kg: Number(d.harga_per_kg), waktu: d.dibuat_pada, petugas: d.petugas_nama || "" };
       },
       async tarik({ siswa_id, jumlah, keterangan }) {
         ok(await sb.from("penarikan").insert({ siswa_id, jumlah, keterangan: keterangan || null }));
@@ -149,7 +157,7 @@
       async pulihkanSiswa(id) { return ok(await sb.rpc("pulihkan_siswa", { p_id: id })); },
       async riwayat(siswa_id) {
         const [a, b] = await Promise.all([
-          sb.from("setoran").select("id,berat_kg,nilai,dibuat_pada,petugas_nama,jenis_sampah(nama)")
+          sb.from("setoran").select("id,berat_kg,nilai,harga_per_kg,dibuat_pada,petugas_nama,jenis_sampah(nama)")
             .eq("siswa_id", siswa_id).order("dibuat_pada", { ascending: false }).limit(1000),
           sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada,petugas_nama")
             .eq("siswa_id", siswa_id).order("dibuat_pada", { ascending: false }).limit(1000)
@@ -158,7 +166,7 @@
           .sort((x, y) => new Date(y.waktu) - new Date(x.waktu));
       },
       async terbaru(n) {
-        const d = ok(await sb.from("setoran").select("id,berat_kg,nilai,dibuat_pada,petugas_nama,siswa(nama,kelas,nis),jenis_sampah(nama)")
+        const d = ok(await sb.from("setoran").select("id,berat_kg,nilai,harga_per_kg,dibuat_pada,petugas_nama,siswa(nama,kelas,nis),jenis_sampah(nama)")
           .order("dibuat_pada", { ascending: false }).limit(n));
         return d.map(petaSetor);
       },
@@ -169,7 +177,7 @@
       },
       async setoranAntara(dari, sampai) {
         const d = await semua(() => sb.from("setoran")
-          .select("id,berat_kg,nilai,dibuat_pada,petugas_nama,siswa(nama,kelas,nis),jenis_sampah(nama)")
+          .select("id,berat_kg,nilai,harga_per_kg,dibuat_pada,petugas_nama,siswa(nama,kelas,nis),jenis_sampah(nama)")
           .gte("dibuat_pada", dari.toISOString()).lt("dibuat_pada", sampai.toISOString())
           .order("dibuat_pada"));
         return d.map(petaSetor);
@@ -260,7 +268,7 @@
       const s = db.siswa.find((x) => x.id === r.siswa_id) || {};
       const j = db.jenis.find((x) => x.id === r.jenis_id) || {};
       return { id: "s" + r.id, tipe: "setor", waktu: r.waktu, nama: s.nama || "", kelas: s.kelas || "", nis: s.nis || "",
-        jenis: j.nama || "", berat_kg: r.berat_kg, nilai: r.nilai, petugas: r.petugas_nama || "" };
+        jenis: j.nama || "", berat_kg: r.berat_kg, nilai: r.nilai, harga_per_kg: r.harga_per_kg, petugas: r.petugas_nama || "" };
     }
     function petaTarik(db, r) {
       const s = db.siswa.find((x) => x.id === r.siswa_id) || {};
@@ -339,9 +347,16 @@
         u.sandi = baru; simpan(); return jeda();
       },
 
-      async jenis() { return jeda(salin(baca().jenis)); },
-      async ubahHarga(id, harga) {
-        wajib("admin"); const j = baca().jenis.find((x) => x.id === id); if (j) j.harga_per_kg = harga; simpan(); return jeda();
+      async jenis(semua) {
+        return jeda(salin(baca().jenis.map((j) => ({ ...j, aktif: j.aktif !== false })).filter((j) => semua || j.aktif)));
+      },
+      async ubahJenis(id, ubah) {
+        wajib("admin"); const j = baca().jenis.find((x) => x.id === id); if (j) Object.assign(j, ubah); simpan(); return jeda();
+      },
+      async tambahJenis(nama, harga_per_kg) {
+        wajib("admin"); const db = baca();
+        if (db.jenis.some((j) => j.nama.toLowerCase() === nama.toLowerCase())) throw new Error("Jenis sampah dengan nama itu sudah ada.");
+        db.jenis.push({ id: Math.max(0, ...db.jenis.map((j) => j.id)) + 1, nama, harga_per_kg, aktif: true }); simpan(); return jeda();
       },
       async saldo() {
         wajib("admin", "petugas"); const db = baca();
@@ -356,9 +371,10 @@
       async setor({ siswa_id, jenis_id, berat_kg }) {
         wajib("admin", "petugas");
         const db = baca(); const j = db.jenis.find((x) => x.id === jenis_id);
-        const nilai = Math.round(berat_kg * j.harga_per_kg);
-        db.setoran.push({ id: db.idBerikut++, siswa_id, jenis_id, berat_kg, harga_per_kg: j.harga_per_kg, nilai, waktu: new Date().toISOString(), petugas_nama: saya().nama });
-        simpan(); return jeda({ nilai });
+        if (!j || j.aktif === false) throw new Error("Jenis sampah ini sudah tidak dipakai. Muat ulang halaman Setor.");
+        const nilai = Math.round(berat_kg * j.harga_per_kg), r = { id: db.idBerikut++, siswa_id, jenis_id, berat_kg, harga_per_kg: j.harga_per_kg, nilai, waktu: new Date().toISOString(), petugas_nama: saya().nama };
+        db.setoran.push(r);
+        simpan(); return jeda({ id: "s" + r.id, nilai, harga_per_kg: j.harga_per_kg, waktu: r.waktu, petugas: r.petugas_nama });
       },
       async tarik({ siswa_id, jumlah, keterangan }) {
         wajib("admin");

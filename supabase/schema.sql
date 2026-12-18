@@ -103,11 +103,15 @@ $$;
 -- supaya tidak bisa dimanipulasi dari ponsel.
 create or replace function public.isi_nilai_setoran() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare v_aktif boolean;
 begin
   -- Saat memulihkan cadangan, nilai asli dipertahankan apa adanya.
   if current_setting('bank.pulihkan', true) = 'ya' then return new; end if;
-  select harga_per_kg into new.harga_per_kg
+  select harga_per_kg, aktif into new.harga_per_kg, v_aktif
   from public.jenis_sampah where id = new.jenis_id;
+  if v_aktif is false then
+    raise exception 'Jenis sampah ini sudah tidak dipakai. Muat ulang halaman Setor.';
+  end if;
   new.harga_per_kg := coalesce(new.harga_per_kg, 0);
   new.nilai := round(new.berat_kg * new.harga_per_kg);
   new.petugas_id := auth.uid();
@@ -223,8 +227,12 @@ create policy "siswa: admin ubah" on public.siswa for update
 
 drop policy if exists "jenis: baca"       on public.jenis_sampah;
 drop policy if exists "jenis: admin ubah" on public.jenis_sampah;
+drop policy if exists "jenis: admin tambah" on public.jenis_sampah;
 create policy "jenis: baca" on public.jenis_sampah for select
   using (public.peran_saya() is not null);
+-- Jenis sampah tidak dihapus (riwayat setoran memakainya), cukup dinonaktifkan.
+create policy "jenis: admin tambah" on public.jenis_sampah for insert
+  with check (public.is_admin());
 create policy "jenis: admin ubah" on public.jenis_sampah for update
   using (public.is_admin()) with check (public.is_admin());
 

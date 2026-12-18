@@ -137,6 +137,10 @@ Untuk memasang di HP: **Android (Chrome)** pilih menu ⋮ → **Tambahkan ke lay
 
 **Naik kelas (awal tahun ajaran, khusus admin):** **Kelola → Naik kelas**. Kelas baru sudah diisi otomatis (X-2 → XI-2, XI-2 → XII-2, XII-2 → LULUS *tahun ini*); periksa, ubah atau kosongkan kelas yang tidak berubah, lalu **Simpan Kenaikan Kelas**. Semua kelas diganti sekaligus, dan cadangan data dibuat otomatis lebih dulu. Siswa yang lulus tetap terlihat (kelas *LULUS …*) sampai saldonya ditarik dan akunnya dihapus.
 
+**Struk setoran:** setelah setoran disimpan, ketuk **Struk** untuk melihat buktinya, lalu **WhatsApp** (pilih kontak orang tua atau siswa) atau **Cetak**. Struk setoran lama bisa dibuka dengan mengetuk setoran di Riwayat (halaman siswa, detail saldo, atau Setoran terbaru di Beranda). Siswa juga melihat tanda **Baru** pada setoran yang masuk sejak terakhir mereka membuka aplikasi.
+
+**Jenis sampah:** di **Kelola** → *Jenis & harga sampah*, admin bisa menambah jenis baru (misalnya botol kaca) dan menghilangkan centang **Dipakai** pada jenis yang tidak diterima lagi. Jenis yang tidak dipakai hilang dari menu Setor, tetapi riwayat dan laporannya tetap ada. Jenis tidak bisa dihapus supaya riwayat lama tetap utuh.
+
 **Laporan harian, mingguan, bulanan, tahunan:** di atas halaman **Rekap** pilih *Harian*, *Mingguan* (Senin–Minggu), *Bulanan*, atau *Tahunan*, lalu geser periodenya dengan tombol ‹ › atau ketuk tanggalnya. Ringkasan, grafik, PDF, Excel, dan laporan per kelas mengikuti periode yang dipilih.
 
 **Laporan per kelas (untuk wali kelas):** buka **Rekap**, pilih periode, lalu di kartu *Laporan per kelas* pilih kelas (atau *Semua kelas*: tiap kelas satu halaman) → **Unduh Laporan Kelas (PDF)**. Isinya daftar siswa dengan setoran pada periode itu, total sampah, saldo, daftar siswa yang belum menyetor, dan kolom tanda tangan wali kelas serta penyusun.

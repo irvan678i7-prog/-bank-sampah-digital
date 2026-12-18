@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Uji aturan saldo dan hak akses di database.
 -- Cara pakai: Supabase Dashboard > SQL Editor > tempel seluruh isi file
--- ini > Run. Hasil yang benar: satu baris "SEMUA UJI LULUS".
+-- ini > Run. Hasil yang benar (13 uji): satu baris "SEMUA UJI LULUS".
 -- Kalau ada aturan yang rusak, muncul pesan "GAGAL: ...".
 --
 -- Aman untuk database yang sedang dipakai: semua data uji dibuat di dalam
@@ -122,6 +122,34 @@ begin
   execute 'reset role';
   assert pg_temp.saldo(a) = 500, 'GAGAL: saldo setelah dipulihkan harus Rp500';
   assert (select sum(nilai) from public.setoran where siswa_id = a) = 2500, 'GAGAL: nilai setoran berubah setelah dipulihkan';
+
+  -- 11. Petugas tidak boleh menambah jenis sampah.
+  perform pg_temp.sebagai('00000000-0000-4000-8000-0000000000a2');
+  begin
+    insert into public.jenis_sampah (nama, harga_per_kg) values ('Uji Jenis Petugas', 1);
+    raise exception 'GAGAL: petugas bisa menambah jenis sampah';
+  exception when insufficient_privilege then null;
+  end;
+  execute 'reset role';
+
+  -- 12. Admin menambah jenis baru lalu menonaktifkannya.
+  perform pg_temp.sebagai('00000000-0000-4000-8000-0000000000a1');
+  insert into public.jenis_sampah (nama, harga_per_kg) values ('Uji Jenis Baru', 3000);
+  update public.jenis_sampah set aktif = false where nama = 'Uji Jenis Baru';
+  execute 'reset role';
+  assert (select aktif from public.jenis_sampah where nama = 'Uji Jenis Baru') = false, 'GAGAL: admin tidak bisa menonaktifkan jenis sampah';
+
+  -- 13. Setoran untuk jenis yang dinonaktifkan ditolak.
+  perform pg_temp.sebagai('00000000-0000-4000-8000-0000000000a2');
+  begin
+    insert into public.setoran (siswa_id, jenis_id, berat_kg)
+      values (b, (select id from public.jenis_sampah where nama = 'Uji Jenis Baru'), 1);
+    raise exception 'GAGAL: setoran untuk jenis nonaktif diterima';
+  exception when raise_exception then
+    get stacked diagnostics pesan = message_text;
+    if pesan not like 'Jenis sampah ini sudah tidak dipakai%' then raise; end if;
+  end;
+  execute 'reset role';
 end $$;
 
 rollback;

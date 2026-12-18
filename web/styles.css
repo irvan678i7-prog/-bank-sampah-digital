@@ -444,3 +444,36 @@ body.hal-masuk{background:transparent}
   .view[data-hal="rekap"]>.pilih-bulan{grid-column:2}
 }
 .bulan-label select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;font-size:16px}
+
+/* ===== v10: struk setoran & jenis sampah ===== */
+.row button.kiri{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;flex:1;align-self:stretch;justify-content:center;border-radius:10px}
+.row button.kiri:focus-visible{outline:3px solid #2F7A57;outline-offset:4px}
+.row.baru{box-shadow:inset 4px 0 0 var(--kuning)}
+.row.baru .nama::after{content:"Baru";margin-left:8px;font-size:11px;font-weight:700;color:#6B4400;background:#FFF1D6;border-radius:999px;padding:2px 8px;vertical-align:2px}
+.struk-terakhir{display:flex;align-items:center;justify-content:space-between;gap:12px;border-left:4px solid var(--hijau)}
+.struk-terakhir .btn{flex:none;min-height:44px;padding:0 18px;width:auto}
+.struk-dialog{border:0;border-radius:18px;padding:0;width:min(400px,calc(100vw - 32px));max-height:calc(100dvh - 32px);color:var(--teks);background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.struk-dialog::backdrop{background:rgba(16,32,24,.55)}
+.struk{padding:20px 20px 8px;display:grid;gap:12px}
+.struk-kepala{display:flex;gap:10px;align-items:center;padding-bottom:12px;border-bottom:2px dashed var(--garis)}
+.struk-kepala small{display:block;color:var(--teks-2);font-size:12px}
+.struk h2{margin:0;font-size:18px;text-align:center}
+.struk dl{margin:0;display:grid;gap:6px}
+.struk dl div{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.struk dt{color:var(--teks-2)}
+.struk dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.struk dl div.utama{border-top:2px dashed var(--garis);border-bottom:2px dashed var(--garis);padding:8px 0;font-size:17px}
+.struk dl div.utama dd{color:var(--hijau);font-weight:800}
+.struk p{margin:0;text-align:center;color:var(--teks-2)}
+.struk-aksi{padding:8px 20px 16px;display:grid;gap:4px}
+.jenis-baris{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
+.jenis-baris.nonaktif .input{background:#F1F4EE;color:var(--teks-2)}
+.cek{display:flex;align-items:center;gap:8px;min-height:48px;font-size:14px;font-weight:600;cursor:pointer}
+.cek input{width:20px;height:20px;accent-color:var(--hijau)}
+@media print{
+  body.cetak-struk>:not(.struk-dialog){display:none!important}
+  body.cetak-struk,body.cetak-struk::before{background:#fff!important;background-image:none!important}
+  body.cetak-struk .struk-dialog{position:static;box-shadow:none;max-width:80mm;width:80mm;margin:0 auto;max-height:none}
+  body.cetak-struk .struk-dialog::backdrop{display:none}
+  body.cetak-struk .struk-aksi{display:none!important}
+}
