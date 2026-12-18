@@ -70,22 +70,6 @@
         const p = ok(await sb.from("pengguna").select("nama,peran,siswa_id").eq("id", user.id).maybeSingle());
         return { id: user.id, email: user.email, nama: p ? p.nama : user.email, peran: p ? p.peran : null, siswa_id: p ? p.siswa_id : null };
       },
-      async masukStaf(email, sandi) {
-        ok(await sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: sandi }));
-        const s = await api.sesi();
-        if (s && s.peran === "siswa") { await sb.auth.signOut(); throw new Error("Ini akun siswa. Gunakan tab Siswa."); }
-        return s;
-      },
-      async masukSiswa(nis, sandi) {
-        const res = await sb.auth.signInWithPassword({ email: emailSiswa(nis, cfg.DOMAIN_SISWA), password: sandi });
-        if (res.error) {
-          if (/Invalid login credentials/i.test(res.error.message)) throw new Error("NIS atau kata sandi salah.");
-          ok(res);
-        }
-        const s = await api.sesi();
-        if (s && s.peran !== "siswa") { await sb.auth.signOut(); throw new Error("Akun ini bukan akun siswa."); }
-        return s;
-      },
       // Satu pintu masuk: ada "@" berarti email admin/petugas, selain itu NIS siswa.
       async masuk(id, sandi) {
         id = String(id || "").trim();
@@ -109,6 +93,7 @@
         }
       },
       async gantiSandi(baru) { ok(await sb.auth.updateUser({ password: baru })); },
+      saatSesiBerakhir(cb) { sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") cb(); }); },
       async penarikanAntara(dari, sampai) {
         const d = await semua(() => sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada,petugas_nama,siswa(nama,kelas,nis)")
           .gte("dibuat_pada", dari.toISOString()).lt("dibuat_pada", sampai.toISOString()).order("dibuat_pada"));
@@ -334,17 +319,6 @@
     const api = {
       mode: "demo",
       async sesi() { return jeda(sesiDari(saya())); },
-      async masukStaf(email, sandi) {
-        const u = baca().pengguna.find((x) => x.email === bersih(email).toLowerCase() && x.sandi === sandi);
-        if (!u) throw new Error("Email atau kata sandi salah.");
-        if (u.peran === "siswa") throw new Error("Ini akun siswa. Gunakan tab Siswa.");
-        aturSesi(u.id); return jeda(sesiDari(u));
-      },
-      async masukSiswa(nis, sandi) {
-        const u = baca().pengguna.find((x) => x.email === emailSiswa(nis) && x.sandi === sandi);
-        if (!u || u.peran !== "siswa") throw new Error("NIS atau kata sandi salah.");
-        aturSesi(u.id); return jeda(sesiDari(u));
-      },
       async masuk(id, sandi) {
         id = bersih(id);
         const email = id.includes("@") ? id.toLowerCase() : emailSiswa(id);

@@ -42,9 +42,7 @@ Semua orang masuk lewat **satu halaman login** dengan satu kolom **NIS atau emai
 1. Buka **SQL Editor** → **New query**.
 2. Salin seluruh isi `supabase/schema.sql`, tempel, klik **Run**. Harus muncul *Success*.
 
-> Database sudah memakai `schema.sql` versi lama? Jalankan berkas pembaruan yang sesuai secara berurutan (`pembaruan-v3.sql`, `pembaruan-v4.sql`, `pembaruan-v5.sql`, lalu `pembaruan-v6.sql`). Data tidak berubah.
->
-> Sudah pernah menjalankan `schema.sql` versi pertama? Jalankan dulu `supabase/reset.sql` (menghapus data lama), baru `schema.sql` yang baru.
+> Ingin memastikan aturan saldo di database bekerja? Jalankan `supabase/uji.sql` di SQL Editor. Hasilnya harus *SEMUA UJI LULUS*. Semua data uji dibatalkan otomatis, data asli tidak berubah.
 
 ## Langkah 3 — Atur login
 
@@ -193,11 +191,7 @@ bank-sampah-digital/
 ├── supabase/
 │   ├── schema.sql                   jalankan sekali (Langkah 2)
 │   ├── admin-pertama.sql            jadikan akun pertama admin (Langkah 4)
-│   ├── pembaruan-v3.sql             hanya untuk database versi 2 (lalu jalankan v4)
-│   ├── pembaruan-v4.sql             hanya untuk database versi 3 (fitur Batalkan setoran)
-│   ├── pembaruan-v5.sql             hanya untuk database versi 4 (hapus siswa beserta datanya)
-│   ├── pembaruan-v6.sql             hanya untuk database versi 5 (peringkat, naik kelas, cadangan, pencatat)
-│   ├── reset.sql                    hanya jika pernah memasang versi 1
+│   ├── uji.sql                      uji aturan saldo (aman, tidak mengubah data)
 │   └── functions/kelola-pengguna/
 │       └── index.ts                 tempel di Edge Functions (Langkah 5)
 └── web/                             unggah isi folder ini ke Cloudflare (Langkah 7)
@@ -208,6 +202,6 @@ bank-sampah-digital/
     ├── laporan.js, huruf.js         pembuat laporan PDF dan Excel
     ├── styles.css
     ├── manifest.webmanifest, sw.js  agar bisa dipasang di HP
-    ├── vendor/                      pembuat QR (qrcode-generator, MIT) dan pembaca QR (jsQR, Apache-2.0)
+    ├── vendor/                      pembuat QR (qrcode-generator, MIT), pembaca QR (jsQR, Apache-2.0), supabase-js 2.45.4 (MIT)
     └── icons/
 ```

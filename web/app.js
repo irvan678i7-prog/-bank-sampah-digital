@@ -539,9 +539,10 @@
     function tutup() {
       jalan = false; clearTimeout(waktu);
       if (aliran) aliran.getTracks().forEach((t) => t.stop());
-      document.removeEventListener("keydown", tombolEsc); el.remove();
+      document.removeEventListener("keydown", tombolEsc); window.removeEventListener("hashchange", tutup); el.remove();
     }
     document.addEventListener("keydown", tombolEsc);
+    window.addEventListener("hashchange", tutup);
     tombolTutup.onclick = tutup; tombolTutup.focus();
     try {
       aliran = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
@@ -1423,6 +1424,9 @@
       b.textContent = "Mode demo: data contoh, tersimpan di browser ini saja.";
     }
     try { pengguna = await api.sesi(); } catch (e) { pengguna = null; }
+    // Sesi tidak berlaku lagi (mis. akun dihapus, keluar di tab lain): kembali ke halaman masuk,
+    // jangan tampilkan daftar kosong seolah data hilang.
+    if (api.saatSesiBerakhir) api.saatSesiBerakhir(() => { if (pengguna) { pengguna = null; try { sessionStorage.clear(); } catch (e) { /* abaikan */ } route(); } });
     window.addEventListener("hashchange", route);
     route();
   }
