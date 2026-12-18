@@ -620,9 +620,8 @@ body.hal-masuk{background:transparent}
   transition:background-color .2s,color .2s,transform .12s,box-shadow .2s}
 .keluar-atas svg,.nav-keluar svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .keluar-atas:active,.nav-keluar:active{transform:scale(.96)}
-.keluar-atas.yakin,.nav-keluar.yakin{background:var(--merah);color:#fff;border-color:var(--merah);animation:goyang .4s}
 .keluar-atas:focus-visible,.nav-keluar:focus-visible{outline:3px solid #2F7A57;outline-offset:2px}
-@media (hover:hover){.keluar-atas:not(.yakin):hover,.nav-keluar:not(.yakin):hover{background:#FDF1F0}}
+@media (hover:hover){.keluar-atas:hover,.nav-keluar:hover{background:#FDF1F0}}
 body.ada-keluar .view>header:first-child{padding-right:104px}
 body.ada-keluar .view>.btn-teks:first-child{margin-top:2px}
 @media (min-width:960px){
@@ -700,3 +699,32 @@ body.ada-keluar .view>.btn-teks:first-child{margin-top:2px}
 .langkah-ikon li>span:last-child{display:flex;flex-direction:column}
 .langkah-ikon small{font-size:11px;font-weight:800;color:var(--hijau);text-transform:uppercase;letter-spacing:.05em}
 .view[data-hal="kartu"] .saring{margin:0;padding:2px 0}
+
+/* ===== v16: setor, detail saldo, akun samping ===== */
+@media (min-width:960px){
+  body.ada-nav .nav-akun{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;margin:auto 0 0;padding:12px;border:0;border-radius:14px;background:var(--hijau-pucat)}
+  .nav-akun>.lencana{display:grid;place-items:center;width:40px;height:40px;font-size:14px;line-height:1;box-shadow:0 0 0 2px #fff}
+  .nav-akun>span:not(.lencana){display:flex;flex-direction:column;min-width:0;line-height:1.3}
+  .nav-akun b{font-size:14px}
+  .nav-keluar{margin-top:4px}
+}
+/* setor: tahapan */
+.tahap{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;counter-reset:t}
+.tahap li{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:700;color:var(--teks-2);background:#fff;border-radius:999px;min-height:40px;border:1.5px solid var(--garis-2);transition:background-color .25s,color .25s,border-color .25s}
+.tahap li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:#E4EDDD;color:var(--teks-2);transition:background-color .25s,color .25s}
+.tahap li.aktif{border-color:var(--hijau);color:var(--hijau)}
+.tahap li.aktif span{background:var(--hijau);color:#fff}
+.tahap li.selesai{background:var(--hijau-pucat);border-color:var(--hijau-pucat);color:var(--hijau)}
+.tahap li.selesai span{background:var(--hijau);color:transparent;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E");background-size:14px;background-position:center;background-repeat:no-repeat;animation:muncul .25s both}
+.terpilih{justify-content:flex-start;gap:12px;animation:naik .3s both}
+.terpilih .lencana{width:44px;height:44px;font-size:15px;box-shadow:0 0 0 2px #fff}
+.terpilih-isi{flex:1;min-width:0}
+/* detail saldo */
+.judul-riwayat{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.judul-riwayat .segmen button{padding:0 10px}
+.bulan-kepala{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 4px 2px;position:sticky;top:0;z-index:1;background:var(--latar)}
+.bulan-kepala b{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--teks-2)}
+.bulan-kepala small{display:flex;gap:8px;font-size:12px;font-weight:700}
+.bulan-kepala .plus{color:var(--hijau)}
+.bulan-kepala .minus{color:var(--merah)}
+.view[data-hal="saldo"] .grid2 .btn .ikon,.view[data-hal="saldo"] .btn .ikon{width:18px;height:18px}
