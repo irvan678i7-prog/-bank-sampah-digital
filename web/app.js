@@ -421,13 +421,15 @@
   }
 
   function formSandi() {
-    return `<form class="card" id="form-sandi" novalidate><h2>Ganti kata sandi</h2>
+    return `<details class="card lipat"><summary><span class="lencana" style="--w:#1F6B4A;--l:#E3F1E8"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+      <span><b>Ganti kata sandi</b><small>Ketuk untuk membuka</small></span></summary>
+      <form id="form-sandi" novalidate>
       <div class="field"><label for="sandi-baru">Kata sandi baru</label>
         <input class="input" id="sandi-baru" type="password" autocomplete="new-password"></div>
       <div class="field"><label for="sandi-ulang">Ulangi kata sandi baru</label>
         <input class="input" id="sandi-ulang" type="password" autocomplete="new-password"></div>
       <div class="pesan-error" id="err-sandi" role="alert"></div>
-      <button class="btn btn-garis" type="submit">Simpan Kata Sandi</button></form>`;
+      <button class="btn btn-garis" type="submit">Simpan Kata Sandi</button></form></details>`;
   }
   function pasangFormSandi() {
     $("#form-sandi").onsubmit = async (ev) => {
@@ -524,11 +526,11 @@
   function kartuDampak(daftarSetor, judul) {
     const d = window.Laporan.dampak(daftarSetor);
     if (!(d.kg > 0)) return "";
-    const isi = [[`${fmtAngka(d.co2, d.co2 < 10 ? 1 : 0)} kg`, "emisi CO₂ dicegah"]];
-    if (d.botol >= 1) isi.push([fmtAngka(d.botol), "botol plastik didaur ulang"]);
-    if (d.pohon >= 0.05) isi.push([fmtAngka(d.pohon, 1), "pohon terselamatkan"]);
+    const isi = [[`${fmtAngka(d.co2, d.co2 < 10 ? 1 : 0)} kg`, "emisi CO₂ dicegah", '<path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>']];
+    if (d.botol >= 1) isi.push([fmtAngka(d.botol), "botol plastik didaur ulang", '<path d="M10 2h4v3l2 3v12a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8l2-3z"/><path d="M8 12h8"/>']);
+    if (d.pohon >= 0.05) isi.push([fmtAngka(d.pohon, 1), "pohon terselamatkan", '<path d="M12 22v-6"/><path d="M12 2l6 8h-3l4 6H5l4-6H6z"/>']);
     return `<section class="card" aria-label="${esc(judul)}"><h2>${esc(judul)}</h2>
-      <div class="dampak-grid">${isi.map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join("")}</div>
+      <div class="dampak-grid">${isi.map(([a, b, ikon]) => `<div>${SVG(ikon)}<b>${esc(a)}</b><span>${esc(b)}</span></div>`).join("")}</div>
       <p class="small muted" style="margin:0">Angka perkiraan dari jenis dan berat sampah yang disetor.</p></section>`;
   }
 
@@ -1026,13 +1028,24 @@
     let tgl = cocok ? new Date(+cocok[1], +cocok[2] - 1, +cocok[3]) : now;
     if (isNaN(tgl) || tgl > now) tgl = now;
     const { dari, sampai, pendek: labelPeriode } = L0.rentangPeriode(jenis, tgl);
-    const [setoran, penarikan, saldo] = await Promise.all([api.setoranAntara(dari, sampai), api.penarikanAntara(dari, sampai), api.saldo()]);
+    // Periode yang masih berjalan dibandingkan dengan rentang yang sama panjang di periode sebelumnya.
+    const lalu = L0.rentangPeriode(jenis, new Date(dari.getFullYear(), dari.getMonth(), dari.getDate() - 1));
+    const berjalan = sampai > now;
+    const batasLalu = berjalan ? new Date(Math.min(+lalu.sampai, +lalu.dari + (now - dari))) : lalu.sampai;
+    const [setoran, penarikan, saldo, setoranLalu] = await Promise.all([api.setoranAntara(dari, sampai), api.penarikanAntara(dari, sampai), api.saldo(),
+      api.setoranAntara(lalu.dari, batasLalu)]);
     const lap = L0.susun({ setoran, penarikan, saldo, dari, jenis, cfg: CFG });
     const r = lap.ringkas;
     const maksMinggu = Math.max(...lap.rincian.map((x) => x.kg), 0.001);
     const mgSibuk = lap.rincian.reduce((a, x, i) => (x.kg > lap.rincian[a].kg ? i : a), 0);
     const maksKelas = lap.perKelas.length ? lap.perKelas[0].kg : 1;
     const bisaMaju = sampai <= now;
+    const kgLalu = setoranLalu.reduce((a, x) => a + Number(x.berat_kg || 0), 0);
+    const persen = kgLalu > 0 ? Math.round((r.totalKg - kgLalu) / kgLalu * 100) : null;
+    const tren = !(r.totalKg > 0 || kgLalu > 0) ? ""
+      : `<div class="tren${persen > 0 || persen === null ? " naik" : persen < 0 ? " turun" : ""}">${persen === null ? "Baru · periode sebelumnya kosong"
+        : `<b>${persen > 0 ? "▲" : persen < 0 ? "▼" : "="} ${Math.abs(persen)}%</b> dibanding ${esc(lalu.pendek)}${berjalan && batasLalu < lalu.sampai
+          ? ` s.d. ${esc(jenis === "hari" ? batasLalu.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : batasLalu.toLocaleDateString("id-ID", { day: "numeric", month: "short" }))}` : ""} (${esc(kg(kgLalu))})`}</div>`;
     const thIni = now.getFullYear();
     const inputPeriode = jenis === "tahun"
       ? `<select id="bulan" aria-label="Pilih tahun">${Array.from({ length: 10 }, (_, i) => thIni - i).concat(dari.getFullYear() < thIni - 9 ? [dari.getFullYear()] : [])
@@ -1056,7 +1069,7 @@
         <button type="button" class="btn-ikon" id="bulan-maju" aria-label="${SATUAN} berikutnya" ${bisaMaju ? "" : "disabled"}>›</button>
       </div>
       <section class="hero" aria-label="Ringkasan">
-        <div><div class="label">Total sampah anorganik</div><div class="big">${angkaAnim(r.totalKg, "kg")}</div></div>
+        <div><div class="label">Total sampah anorganik</div><div class="big">${angkaAnim(r.totalKg, "kg")}</div>${tren}</div>
         <div class="stats">
           <div class="stat"><b>${angkaAnim(r.jumlahSetor, "int")}</b><span>Setoran</span></div>
           <div class="stat"><b>${angkaAnim(r.siswaTerlibat, "int")}</b><span>Siswa terlibat</span></div>
@@ -1095,7 +1108,7 @@
             <i style="background:${j.warna}"></i><span><b>${esc(j.nama)}</b><small>${esc(kg(j.kg))}<br>${esc(rupiah(j.nilai))}</small></span>
             <em>${Math.round(j.porsi * 100)}%</em></button>`).join("")}</div></div></section>
       <section class="card"><h2>Kelas paling aktif</h2>
-        ${lap.perKelas.slice(0, 6).map((k, i) => `<div class="bar-item"><div class="atas"><b>Kelas ${esc(k.nama)}</b><span class="muted">${esc(kg(k.kg))} · ${k.siswa} siswa</span></div>
+        ${lap.perKelas.slice(0, 6).map((k, i) => `<div class="bar-item"><div class="atas"><b><span class="no-urut n${i + 1}">${i + 1}</span>Kelas ${esc(k.nama)}</b><span class="muted">${esc(kg(k.kg))} · ${k.siswa} siswa</span></div>
           <div class="bar"><i style="width:${Math.max(3, Math.round(k.kg / maksKelas * 100))}%${i === 0 ? ";background:var(--kuning)" : ""}"></i></div></div>`).join("")}
       </section>
       <section class="card sorotan-kartu"><h2>Sorotan</h2>
@@ -1496,8 +1509,10 @@
     const jenis = await api.jenis(admin);
     const tautan = (h, ikon, nama, ket) => `<a class="row tautan" href="${h}"><svg viewBox="0 0 24 24" aria-hidden="true">${ikon}</svg><span class="kiri"><span class="nama">${nama}</span>
         <span class="ket">${ket}</span></span><span class="kanan" aria-hidden="true">›</span></a>`;
-    tampil(`${kepala(admin ? "Kelola" : "Akun", admin ? "Pengaturan bank sampah" : "Akun saya", pengguna.nama + " · " + NAMA_PERAN[pengguna.peran])}
+    tampil(`${kepala(admin ? "Kelola" : "Akun", admin ? "Pengaturan bank sampah" : "Akun saya")}
       ${ambilKilat()}
+      <section class="card profil">${lencanaSiswa(pengguna.nama)}<div><b>${esc(pengguna.nama)}</b>
+        <span class="peran ${esc(pengguna.peran)}">${esc(NAMA_PERAN[pengguna.peran])}</span></div></section>
       ${admin ? `<div class="list">
         ${tautan("#/pengguna", IKON.kelola, "Kelola pengguna", "Tambah, ubah, hapus akun admin, petugas, dan siswa")}
         ${tautan("#/naik-kelas", IKON.naik, "Naik kelas", "Ubah kelas semua siswa sekaligus di awal tahun ajaran")}
@@ -1507,15 +1522,16 @@
       <form class="card" id="form-harga" novalidate>
         <h2>${admin ? "Jenis &amp; harga sampah" : "Harga sampah per kg"}</h2>
         <p class="small muted" style="margin:0">${admin ? "Harga baru hanya berlaku untuk setoran berikutnya. Jenis yang tidak dicentang <b>Dipakai</b> tidak muncul di menu Setor; riwayat dan laporannya tetap ada." : "Hanya admin yang bisa mengubah harga."}</p>
-        ${admin ? jenis.map((j) => `<div class="jenis-baris${j.aktif ? "" : " nonaktif"}"><div class="field"><label for="h${j.id}">${esc(j.nama)} (Rp/kg)${j.aktif ? "" : " · tidak dipakai"}</label>
-          <input class="input" id="h${j.id}" data-harga="${j.id}" inputmode="numeric" value="${Number(j.harga_per_kg).toLocaleString("id-ID")}"></div>
-          <label class="cek"><input type="checkbox" data-aktif="${j.id}"${j.aktif ? " checked" : ""}> Dipakai</label></div>`).join("")
-          : `<div class="daftar-harga">${jenis.map((j) => `<div><span>${esc(j.nama)}</span><b>${esc(rupiah(j.harga_per_kg))}<small>/kg</small></b></div>`).join("")}</div>`}
-        ${admin ? `<button class="btn btn-hijau" type="submit">Simpan</button>` : ""}
+        ${admin ? jenis.map((j) => `<div class="jenis-baris${j.aktif ? "" : " nonaktif"}" data-baris="${j.id}">${lencanaJenis(j.nama)}
+          <div class="jenis-isi"><label for="h${j.id}"><b>${esc(j.nama)}</b><small data-status>${j.aktif ? "Dipakai" : "Tidak dipakai"}</small></label>
+            <div class="input-rp"><span>Rp</span><input class="input" id="h${j.id}" data-harga="${j.id}" inputmode="numeric" value="${Number(j.harga_per_kg).toLocaleString("id-ID")}" aria-label="Harga ${esc(j.nama)} per kg"><span>/kg</span></div></div>
+          <label class="saklar" title="Dipakai di menu Setor"><input type="checkbox" role="switch" data-aktif="${j.id}"${j.aktif ? " checked" : ""} aria-label="${esc(j.nama)} dipakai"><i aria-hidden="true"></i></label></div>`).join("")
+          : `<div class="daftar-harga">${jenis.map((j) => `<div>${lencanaJenis(j.nama)}<span>${esc(j.nama)}</span><b>${esc(rupiah(j.harga_per_kg))}<small>/kg</small></b></div>`).join("")}</div>`}
+        ${admin ? `<button class="btn btn-hijau" type="submit" id="simpan-jenis" disabled>Tidak ada perubahan</button>` : ""}
       </form>
       ${admin ? `<form class="card" id="form-jenis" novalidate><h2>Tambah jenis sampah</h2>
         <div class="grid2"><div class="field"><label for="j-nama">Nama jenis</label>
-            <input class="input" id="j-nama" maxlength="30" placeholder="Misal: Botol kaca" autocomplete="off"></div>
+            <div class="dengan-ikon"><span id="pratinjau">${lencanaJenis("")}</span><input class="input" id="j-nama" maxlength="30" placeholder="Misal: Botol kaca" autocomplete="off"></div></div>
           <div class="field"><label for="j-harga">Harga (Rp/kg)</label>
             <input class="input" id="j-harga" data-harga-baru inputmode="numeric" placeholder="0" autocomplete="off"></div></div>
         <div class="pesan-error" id="err-jenis" role="alert"></div>
@@ -1528,6 +1544,24 @@
       const v = rupiahInput(inp.value); inp.value = isFinite(v) ? v.toLocaleString("id-ID") : "";
     });
     const HARGA_MAKS = 10000000;
+    // Tombol Simpan menghitung perubahan yang belum disimpan.
+    function cekUbah() {
+      let n = 0;
+      for (const j of jenis) {
+        const baris = $(`[data-baris="${j.id}"]`), aktif = $(`[data-aktif="${j.id}"]`).checked;
+        const beda = rupiahInput($(`[data-harga="${j.id}"]`).value) !== j.harga_per_kg || aktif !== j.aktif;
+        baris.classList.toggle("nonaktif", !aktif); baris.classList.toggle("berubah", beda);
+        $("[data-status]", baris).textContent = aktif ? "Dipakai" : "Tidak dipakai";
+        n += beda;
+      }
+      const t = $("#simpan-jenis");
+      t.disabled = !n; t.textContent = n ? `Simpan ${n} perubahan` : "Tidak ada perubahan";
+    }
+    if (admin) {
+      $("#form-harga").addEventListener("input", cekUbah);
+      $("#form-harga").addEventListener("change", cekUbah);
+      $("#j-nama").addEventListener("input", (e) => { $("#pratinjau").innerHTML = lencanaJenis(e.target.value.trim()); });
+    }
     if (admin) $("#form-harga").onsubmit = async (ev) => {
       ev.preventDefault();
       const ubah = [];
