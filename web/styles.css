@@ -573,3 +573,42 @@ body.hal-masuk{background:transparent}
 #form-jenis .grid2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 .tren{flex-wrap:wrap;line-height:1.35;border-radius:12px}
 .input-rp{max-width:280px}
+
+/* ===== v13: masuk & peringkat ===== */
+.input-ikon{position:relative}
+.input-ikon>svg{position:absolute;left:14px;top:14px;width:20px;height:20px;fill:none;stroke:var(--teks-2);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;transition:stroke .2s}
+.input-ikon>.input{padding-left:44px}
+.input-ikon:focus-within>svg{stroke:var(--hijau)}
+.capslock{font-size:12px;font-weight:700;color:#6B4400;background:#FFF1D6;border-radius:8px;padding:4px 10px;align-self:flex-start}
+.btn-masuk svg{transition:transform .2s}
+@media (hover:hover){.btn-masuk:hover svg{transform:translateX(4px)}}
+.sambut-fitur{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.sambut-fitur li{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;background:rgba(255,255,255,.13);border-radius:999px;padding:6px 12px 6px 8px;color:#EAF5EE;animation:naik .5s cubic-bezier(.2,.8,.2,1) both}
+.sambut-fitur li:nth-child(2){animation-delay:.08s}.sambut-fitur li:nth-child(3){animation-delay:.16s}
+.sambut-fitur svg{width:18px;height:18px;fill:none;stroke:#F3C46B;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (min-width:960px){.view[data-hal="masuk"] .sambut-fitur{margin-top:22px;gap:10px}.view[data-hal="masuk"] .sambut-fitur li{font-size:14px;padding:9px 16px 9px 12px}}
+/* peringkat: ajakan */
+.peringkat-saya .ajakan{flex-basis:100%;font-size:13px;font-weight:600;background:rgba(255,255,255,.14);border-radius:12px;padding:8px 12px}
+/* podium */
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;background:#fff;border-radius:16px;padding:20px 10px 0;overflow:hidden}
+.podium-kolom{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;position:relative;min-width:0}
+.podium-kolom .lencana{width:52px;height:52px;font-size:17px;margin-bottom:4px;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--w)}
+.podium-kolom.k1 .lencana{width:64px;height:64px;font-size:20px;box-shadow:0 0 0 3px #fff,0 0 0 6px #F6C445}
+.podium-kolom b{font-size:13px;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.podium-kolom small{font-size:11px;color:var(--teks-2)}
+.mahkota{width:30px;height:30px;fill:#F6C445;stroke:#C9961E;stroke-width:1.2;stroke-linejoin:round;margin-bottom:-2px;animation:goyang-mahkota 3s ease-in-out infinite}
+@keyframes goyang-mahkota{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg) translateY(-2px)}}
+.podium-alas{width:100%;margin-top:8px;border-radius:12px 12px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:10px;gap:2px;transform-origin:bottom;animation:tumbuhY .7s cubic-bezier(.2,.8,.2,1) both}
+.podium-alas span{font-size:24px;font-weight:800;line-height:1}
+.podium-alas em{font-style:normal;font-size:12px;font-weight:700}
+.k1 .podium-alas{height:104px;background:linear-gradient(#F6C445,#E8A93A);color:#4A3100;animation-delay:.15s}
+.k2 .podium-alas{height:80px;background:linear-gradient(#E3E8EC,#C9D2D8);color:#33414A}
+.k3 .podium-alas{height:64px;background:linear-gradient(#F0C49E,#E3A774);color:#5A2E0C;animation-delay:.3s}
+.podium-kolom.saya b::after{content:" (Kamu)";color:var(--hijau)}
+/* daftar peringkat */
+.peringkat-baris{gap:10px}
+.peringkat-baris .lencana{width:36px;height:36px;font-size:13px}
+.peringkat-baris.saya{box-shadow:inset 0 0 0 2px var(--hijau);background:#F4FAF6}
+.kamu{font-size:11px;font-weight:800;color:#fff;background:var(--hijau);border-radius:999px;padding:2px 8px;vertical-align:2px}
+.mini-bar{display:block;height:5px;background:#E4EDDD;border-radius:999px;overflow:hidden;margin-top:5px;max-width:180px}
+.mini-bar i{display:block;height:100%;background:var(--hijau-muda);border-radius:999px;transform-origin:left;animation:tumbuhX .8s cubic-bezier(.2,.8,.2,1) both}

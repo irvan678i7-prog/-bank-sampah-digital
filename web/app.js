@@ -353,17 +353,24 @@
         <div class="sambut-program">${esc(CFG.NAMA_PROGRAM || "Tabungan Hijau")}</div>
         <h1>Bank Sampah<br>${utuh(CFG.NAMA_SEKOLAH || "")}</h1>
         <p>Pilah sampahmu, tabung nilainya.</p>
+        <ul class="sambut-fitur">
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 7h18M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z"/></svg>Timbang &amp; setor</li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg>Saldo tabungan</li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>Peringkat &amp; level</li>
+        </ul>
       </section>
       <form class="card kartu-masuk" id="form-masuk" novalidate>
         <h2>Masuk</h2>
         <div class="field"><label for="id-masuk">NIS atau email</label>
-          <input class="input" id="id-masuk" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Contoh: 240001 atau nama@sekolah.id"></div>
+          <div class="input-ikon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+          <input class="input" id="id-masuk" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Contoh: 240001 atau nama@sekolah.id"></div></div>
         <div class="deteksi" id="deteksi" aria-live="polite"></div>
         <div class="field"><label for="sandi">Kata sandi</label>
-          <div class="sandi-wrap"><input class="input" id="sandi" type="password" autocomplete="current-password">
-            <button type="button" class="intip" id="intip" aria-label="Tampilkan kata sandi" aria-pressed="false">${IKON_MATA}</button></div></div>
+          <div class="sandi-wrap input-ikon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input class="input" id="sandi" type="password" autocomplete="current-password">
+            <button type="button" class="intip" id="intip" aria-label="Tampilkan kata sandi" aria-pressed="false">${IKON_MATA}</button></div>
+          <div class="capslock" id="capslock" role="status" hidden>Caps Lock menyala</div></div>
         <div class="pesan-error" id="err" role="alert"></div>
-        <button class="btn btn-hijau" type="submit">Masuk</button>
+        <button class="btn btn-hijau btn-masuk" type="submit">Masuk <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
         <p class="small muted" style="margin:0">Siswa memakai NIS, admin dan petugas memakai email. Sistem mengenali jenis akun secara otomatis.</p>
       </form>
       ${api.mode === "demo" ? `<section class="card small"><b>Coba akun demo</b><span class="muted">Ketuk untuk mengisi otomatis.</span>
@@ -382,6 +389,9 @@
     }
     idEl.oninput = deteksi;
     $("#sandi").oninput = () => { $("#err").textContent = ""; };
+    const cekCaps = (e) => { if (e.getModifierState) $("#capslock").hidden = !e.getModifierState("CapsLock"); };
+    $("#sandi").addEventListener("keydown", cekCaps); $("#sandi").addEventListener("keyup", cekCaps);
+    $("#sandi").addEventListener("blur", () => { $("#capslock").hidden = true; });
     $("#intip").onclick = (e) => {
       const b = e.currentTarget, lihat = b.getAttribute("aria-pressed") !== "true";
       b.setAttribute("aria-pressed", String(lihat)); b.setAttribute("aria-label", lihat ? "Sembunyikan kata sandi" : "Tampilkan kata sandi");
@@ -544,7 +554,18 @@
     const sampai = periode === "bulan" ? awalBulanBerikut(now) : periode === "tahun" ? new Date(now.getFullYear() + 1, 0, 1) : new Date(now.getTime() + 864e5);
     const p = await api.peringkat(dari, sampai);
     const label = periode === "bulan" ? now.toLocaleDateString("id-ID", { month: "long", year: "numeric" }) : periode === "tahun" ? "Tahun " + now.getFullYear() : "Sejak awal";
-    const maksKelas = p.kelas.length ? p.kelas[0].kg : 1;
+    const maksKelas = p.kelas.length ? p.kelas[0].kg : 1, maksSiswa = p.siswa.length ? p.siswa[0].kg : 1;
+    // Daftar tidak memuat id siswa: baris sendiri dikenali dari nama + peringkat.
+    const milikku = (x) => siswa && p.saya && x.peringkat === p.saya.peringkat && x.nama === pengguna.nama;
+    const atas = p.saya ? p.siswa.filter((x) => x.kg > p.saya.kg).pop() : null;
+    const ajakan = !p.saya ? "" : p.saya.peringkat === 1 ? "Kamu di puncak! Pertahankan, ya."
+      : atas ? `Setor ${kg(Math.round((atas.kg - p.saya.kg) * 100) / 100)} lagi untuk menyamai peringkat #${atas.peringkat}.` : "";
+    const podium = p.siswa.length >= 3 ? p.siswa.slice(0, 3) : [];
+    const sisa = podium.length ? p.siswa.slice(3) : p.siswa;
+    const kolomPodium = (x, i) => `<div class="podium-kolom k${i + 1}${milikku(x) ? " saya" : ""}">
+        ${i === 0 ? `<svg class="mahkota" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/></svg>` : ""}
+        ${lencanaSiswa(x.nama)}<b>${esc(x.nama)}</b><small>Kelas ${esc(x.kelas)}</small>
+        <div class="podium-alas"><span>${x.peringkat}</span><em>${esc(kg(x.kg))}</em></div></div>`;
     tampil(`${siswa ? `<a href="#/beranda" class="btn-teks" style="align-self:flex-start;display:flex;align-items:center">‹ Kembali</a>` : ""}
       ${kepala("Papan peringkat", "Pahlawan sampah", label + " · berdasarkan berat sampah")}
       <div class="segmen" role="group" aria-label="Periode">
@@ -552,16 +573,19 @@
       </div>
       ${siswa ? `<section class="hero peringkat-saya" aria-label="Peringkatmu">${p.saya
         ? `<div><div class="label">Peringkatmu</div><div class="big">#${p.saya.peringkat}</div></div>
-           <div class="label">dari ${p.peserta} penabung · ${esc(kg(p.saya.kg))} sampah</div>`
+           <div class="label">dari ${p.peserta} penabung · ${esc(kg(p.saya.kg))} sampah</div>
+           ${ajakan ? `<div class="ajakan">${esc(ajakan)}</div>` : ""}`
         : `<div><div class="label">Peringkatmu</div><div class="big">–</div></div><div class="label">Belum ada setoran pada periode ini. Ayo setor sampah!</div>`}</section>` : ""}
       ${p.siswa.length ? `
       <section class="list" aria-label="Siswa teratas"><h2>Siswa teratas</h2>
-        ${p.siswa.map((x) => `<div class="row peringkat-baris"><span class="medali${x.peringkat <= 3 ? " m" + x.peringkat : ""}" aria-label="Peringkat ${x.peringkat}">${x.peringkat}</span>
-          <div class="kiri"><div class="nama">${esc(x.nama)}</div><div class="ket">Kelas ${esc(x.kelas)}</div></div>
+        ${podium.length ? `<div class="podium" role="list">${[1, 0, 2].map((i) => `<div role="listitem" aria-label="Peringkat ${podium[i].peringkat}: ${esc(podium[i].nama)}, ${esc(kg(podium[i].kg))}">${kolomPodium(podium[i], i)}</div>`).join("")}</div>` : ""}
+        ${sisa.map((x) => `<div class="row peringkat-baris${milikku(x) ? " saya" : ""}"><span class="medali${x.peringkat <= 3 ? " m" + x.peringkat : ""}" aria-label="Peringkat ${x.peringkat}">${x.peringkat}</span>
+          ${lencanaSiswa(x.nama)}<div class="kiri"><div class="nama">${esc(x.nama)}${milikku(x) ? ' <span class="kamu">Kamu</span>' : ""}</div><div class="ket">Kelas ${esc(x.kelas)}</div>
+          <span class="mini-bar" aria-hidden="true"><i style="width:${Math.max(3, Math.round(x.kg / maksSiswa * 100))}%"></i></span></div>
           <div class="kanan">${esc(kg(x.kg))}</div></div>`).join("")}
       </section>
       <section class="card"><h2>Kelas teratas</h2>
-        ${p.kelas.map((k, i) => `<div class="bar-item"><div class="atas"><b>Kelas ${esc(k.kelas)}</b><span class="muted">${esc(kg(k.kg))} · ${k.siswa} siswa</span></div>
+        ${p.kelas.map((k, i) => `<div class="bar-item"><div class="atas"><b><span class="no-urut n${i + 1}">${i + 1}</span>Kelas ${esc(k.kelas)}</b><span class="muted">${esc(kg(k.kg))} · ${k.siswa} siswa</span></div>
           <div class="bar"><i style="width:${Math.max(3, Math.round(k.kg / maksKelas * 100))}%${i === 0 ? ";background:var(--kuning)" : ""}"></i></div></div>`).join("")}
       </section>` : `<div class="kosong">Belum ada setoran pada periode ini.</div>`}`);
     $$("[data-periode]").forEach((b) => b.onclick = () => { sessionSet("periodePeringkat", b.dataset.periode); route(); });
