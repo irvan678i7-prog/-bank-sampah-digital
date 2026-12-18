@@ -128,6 +128,32 @@
     return `<header><div class="eyebrow">${esc(eyebrow)}</div><h1>${utuh(judul)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</header>`;
   }
   function ambilKilat() { const k = kilat; kilat = ""; return k ? `<div class="kilat" role="status">${esc(k)}</div>` : ""; }
+  // ------------------------------------------------------------ lencana: ikon jenis sampah & inisial siswa
+  const SVG = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  // Jenis bisa ditambah admin: kenali dari kata di namanya, sisanya pakai ikon daur ulang.
+  const IKON_JENIS = [
+    [/plastik|botol plastik|gelas plastik/i, "#2F6FB0", "#E3EEF9", '<path d="M10 2h4v3l2 3v12a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8l2-3z"/><path d="M8 12h8"/>'],
+    [/kardus|karton|dus/i, "#8A5A2B", "#F5E9DC", '<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v9"/>'],
+    [/kertas|koran|buku|majalah/i, "#9A6A00", "#FFF1D6", '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>'],
+    [/logam|kaleng|besi|alumin|tembaga/i, "#4E5D6C", "#E6EAEE", '<ellipse cx="12" cy="5" rx="6" ry="2"/><path d="M6 5v14c0 1.1 2.7 2 6 2s6-.9 6-2V5"/><path d="M6 12c0 1.1 2.7 2 6 2s6-.9 6-2"/>'],
+    [/kaca|beling/i, "#1E7C7A", "#DDF2F1", '<path d="M10 2h4v4l1 2v12a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2V8l1-2z"/><path d="M9 14h6"/>'],
+    [/elektron|baterai|kabel/i, "#6B4FA8", "#ECE6F7", '<rect x="7" y="4" width="10" height="17" rx="2"/><path d="M10 2h4M12 9l-2 4h4l-2 4"/>']
+  ];
+  const IKON_DAUR = '<path d="M7 19H4l3-5M17 19h3l-3-5M9 7l3-5 3 5"/><path d="M7 14l-2.5-4M17 14l2.5-4M9 7h6M7 19h10"/>';
+  const WARNA = [["#1F6B4A", "#E3F1E8"], ["#2F6FB0", "#E3EEF9"], ["#9A6A00", "#FFF1D6"], ["#8E3B6E", "#F7E4EF"], ["#1E7C7A", "#DDF2F1"], ["#6B4FA8", "#ECE6F7"], ["#B04A2F", "#FBE6DF"]];
+  const hashWarna = (t) => WARNA[[...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % WARNA.length];
+  function lencanaJenis(nama) {
+    const k = IKON_JENIS.find(([re]) => re.test(nama || ""));
+    const [w, l] = k ? [k[1], k[2]] : hashWarna(nama || "");
+    return `<span class="lencana" style="--w:${w};--l:${l}">${SVG(k ? k[3] : IKON_DAUR)}</span>`;
+  }
+  function lencanaSiswa(nama) {
+    const kata = String(nama || "?").trim().split(/\s+/), [w, l] = hashWarna(nama || "");
+    const ini = (kata[0][0] + (kata.length > 1 ? kata[kata.length - 1][0] : "")).toUpperCase();
+    return `<span class="lencana inisial" style="--w:${w};--l:${l}" aria-hidden="true">${esc(ini)}</span>`;
+  }
+  const LENCANA_TARIK = `<span class="lencana" style="--w:#B3261E;--l:#FDECEA">${SVG('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}</span>`;
+
   // tampilPetugas: tampilkan nama akun yang mencatat (layar admin/petugas).
   function barisTransaksi(r, tampilNama, bisaBatal, tampilPetugas) {
     const oleh = tampilPetugas && r.petugas ? `<span class="oleh"> · oleh ${esc(r.petugas)}</span>` : "";
@@ -137,7 +163,7 @@
       const judul = tampilNama ? esc(r.nama) : "Penarikan saldo";
       const ket = (tampilNama ? `Kelas ${esc(r.kelas)} · ` : "") + esc(tgl(r.waktu)) + (r.keterangan ? " · " + esc(r.keterangan) : "") + oleh;
       const batal = bisaBatal ? tombol("tarik", `${rupiah(r.nilai)}${r.nama ? " milik " + r.nama : ""}`, `Batalkan penarikan ${rupiah(r.nilai)}`) : "";
-      return `<div class="row"><div class="kiri"><div class="nama">${judul}</div><div class="ket">${ket}</div></div>
+      return `<div class="row">${tampilNama ? lencanaSiswa(r.nama) : LENCANA_TARIK}<div class="kiri"><div class="nama">${judul}</div><div class="ket">${ket}</div></div>
         <div class="kanan minus${batal ? " dengan-aksi" : ""}"><span>− ${esc(rupiah(r.nilai))}</span>${batal}</div></div>`;
     }
     const judul = tampilNama ? esc(r.nama) : esc(r.jenis);
@@ -145,7 +171,7 @@
     const batal = bisaBatal ? tombol("setor", `${r.jenis} ${kg(r.berat_kg)} (${rupiah(r.nilai)})${r.nama ? " milik " + r.nama : ""}`,
       `Batalkan setoran ${r.jenis} ${kg(r.berat_kg)}`) : "";
     // Ketuk setoran untuk melihat struknya (dipasang oleh pasangStruk).
-    return `<div class="row"><button type="button" class="kiri" data-struk="${esc(r.id)}" aria-label="Lihat struk setoran ${esc(r.jenis + " " + kg(r.berat_kg) + ", " + tgl(r.waktu))}">
+    return `<div class="row">${tampilNama ? lencanaSiswa(r.nama) : lencanaJenis(r.jenis)}<button type="button" class="kiri" data-struk="${esc(r.id)}" aria-label="Lihat struk setoran ${esc(r.jenis + " " + kg(r.berat_kg) + ", " + tgl(r.waktu))}">
       <span class="nama">${judul}</span><span class="ket">${ket}</span></button>
       <div class="kanan${batal ? " dengan-aksi" : ""}"><span>${esc(kg(r.berat_kg))}</span>${batal}</div></div>`;
   }
@@ -691,7 +717,7 @@
       </div>
       </div>
       <section class="list" aria-label="Setoran terbaru"><h2>Setoran terbaru</h2>
-        ${terbaru.length ? terbaru.map((r) => barisTransaksi(r, true, admin, true)).join("") : `<div class="kosong">Belum ada setoran. Mulai dari menu Setor.</div>`}
+        ${terbaru.length ? terbaru.map((r) => barisTransaksi(r, true, admin, true)).join("") : `<div class="kosong">Belum ada setoran.<a class="btn btn-utama" href="#/setor">Mulai Setor</a></div>`}
       </section>`);
     if (admin) pasangBatal(view);
     pasangStruk(view, terbaru);
@@ -704,7 +730,7 @@
       if (!q) { wadah.innerHTML = ""; return; }
       const cocok = daftar.filter((s) => cocokSiswa(s, q)).slice(0, 6);
       wadah.innerHTML = cocok.length ? cocok.map((s) => `<button type="button" class="row" data-siswa="${esc(s.siswa_id)}">
-          <span class="kiri"><span class="nama">${esc(s.nama)}</span><span class="ket">Kelas ${esc(s.kelas)}${s.nis ? " · NIS " + esc(s.nis) : ""}</span></span>
+          ${lencanaSiswa(s.nama)}<span class="kiri"><span class="nama">${esc(s.nama)}</span><span class="ket">Kelas ${esc(s.kelas)}${s.nis ? " · NIS " + esc(s.nis) : ""}</span></span>
           ${tampilSaldo ? `<span class="kanan">${esc(rupiah(s.saldo))}</span>` : ""}</button>`).join("")
         : `<div class="kosong">Siswa tidak ditemukan.</div>`;
       $$("[data-siswa]", wadah).forEach((b) => b.onclick = () => pilih(daftar.find((s) => s.siswa_id === b.dataset.siswa)));
@@ -731,10 +757,13 @@
         <div class="field"><div class="lbl" id="lbl-jenis">Jenis sampah</div>
           <div class="pilihan" role="group" aria-labelledby="lbl-jenis">
             ${jenis.map((j) => `<button type="button" class="pil" data-jenis="${j.id}" aria-pressed="false">
-              <b>${esc(j.nama)}</b><span>${j.harga_per_kg ? esc(rupiah(j.harga_per_kg)) + "/kg" : "Harga belum diisi"}</span></button>`).join("")}
+              ${lencanaJenis(j.nama)}<b>${esc(j.nama)}</b><span>${j.harga_per_kg ? esc(rupiah(j.harga_per_kg)) + "/kg" : "Harga belum diisi"}</span></button>`).join("")}
           </div></div>
         <div class="field"><label for="berat">Berat (kg)</label>
-          <input class="input input-besar" id="berat" inputmode="decimal" placeholder="0,0" autocomplete="off"></div>
+          <input class="input input-besar" id="berat" inputmode="decimal" placeholder="0,0" autocomplete="off">
+          <div class="langkah-berat" role="group" aria-label="Ubah berat cepat">
+            ${[-0.5, 0.1, 0.5, 1, 5].map((d) => `<button type="button" class="chip" data-tambah="${d}" aria-label="${d < 0 ? "Kurangi" : "Tambah"} ${kg(Math.abs(d))}">${d < 0 ? "−" : "+"}${esc(String(Math.abs(d)).replace(".", ","))}</button>`).join("")}
+          </div></div>
         <div class="ringkas"><div><div class="small muted">Perkiraan nilai setoran</div><div class="small muted" id="rumus">Pilih jenis dan isi berat</div></div>
           <div class="nilai" id="nilai">Rp 0</div></div>
         <div class="pesan-error" id="err" role="alert"></div>
@@ -754,12 +783,19 @@
     $("#pindai").onclick = () => pindaiKartu(daftar, (s) => { pilihSiswa = s; gambarSiswa(); });
     function hitung() {
       const b = angka($("#berat").value);
-      const j = jenis.find((x) => x.id === pilihJenis);
+      const j = jenis.find((x) => x.id === pilihJenis), lama = $("#nilai").textContent;
       if (j && b > 0) {
         $("#nilai").textContent = rupiah(Math.round(b * j.harga_per_kg));
         $("#rumus").textContent = `${rupiah(j.harga_per_kg)}/kg × ${kg(b)}`;
       } else { $("#nilai").textContent = "Rp 0"; $("#rumus").textContent = "Pilih jenis dan isi berat"; }
+      const n = $("#nilai");
+      if (n.textContent !== lama) { n.classList.remove("detak"); void n.offsetWidth; n.classList.add("detak"); }
     }
+    $$("[data-tambah]").forEach((b) => b.onclick = () => {
+      const v = Math.max(0, Math.min(500, Math.round(((angka($("#berat").value) || 0) + Number(b.dataset.tambah)) * 100) / 100));
+      $("#berat").value = v ? String(v).replace(".", ",") : "";
+      getar(10); hitung();
+    });
     $$("[data-jenis]").forEach((b) => b.onclick = () => {
       pilihJenis = Number(b.dataset.jenis);
       $$("[data-jenis]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
@@ -888,19 +924,39 @@
   async function halamanSaldo() {
     const daftar = await api.saldo();
     const total = daftar.reduce((a, s) => a + s.saldo, 0);
+    const kelasAda = [...new Set(daftar.map((s) => s.kelas))].sort((a, b) => a.localeCompare(b, "id", { numeric: true }));
+    let kelas = sessionGet("kelasSaldo") || "", urut = sessionGet("urutSaldo") || "nama";
+    if (!kelasAda.includes(kelas)) kelas = "";
     tampil(`${kepala("Saldo siswa", "Tabungan sampah", daftar.length + " siswa · total saldo " + rupiah(total))}
       <div class="field"><label for="cari">Cari siswa</label>
         <input class="input" id="cari" type="search" placeholder="Nama, kelas, atau NIS" autocomplete="off"></div>
+      ${kelasAda.length > 1 ? `<div class="saring" role="group" aria-label="Saring kelas">
+        ${["", ...kelasAda].map((k) => `<button type="button" class="chip" data-kelas="${esc(k)}" aria-pressed="${k === kelas}">${k ? esc(k) : "Semua kelas"}</button>`).join("")}</div>` : ""}
+      <div class="baris-urut"><span class="small muted" id="jumlah" aria-live="polite"></span>
+        <div class="segmen kecil" role="group" aria-label="Urutkan">
+          <button type="button" data-urut="nama" aria-pressed="${urut === "nama"}">A–Z</button>
+          <button type="button" data-urut="saldo" aria-pressed="${urut === "saldo"}">Saldo terbesar</button></div></div>
       <div class="list" id="daftar"></div>`);
     function gambar() {
       const q = $("#cari").value.trim().toLowerCase();
-      const cocok = daftar.filter((s) => !q || cocokSiswa(s, q));
+      const cocok = daftar.filter((s) => (!q || cocokSiswa(s, q)) && (!kelas || s.kelas === kelas));
+      if (urut === "saldo") cocok.sort((a, b) => b.saldo - a.saldo || a.nama.localeCompare(b.nama, "id"));
+      $("#jumlah").textContent = cocok.length + " siswa · " + rupiah(cocok.reduce((a, s) => a + s.saldo, 0));
       $("#daftar").innerHTML = cocok.length ? cocok.map((s) => `<a class="row" href="#/saldo/${encodeURIComponent(s.siswa_id)}">
-        <span class="kiri"><span class="nama">${esc(s.nama)}</span><span class="ket">Kelas ${esc(s.kelas)} · ${esc(kg(s.total_kg))}</span></span>
+        ${lencanaSiswa(s.nama)}<span class="kiri"><span class="nama">${esc(s.nama)}</span><span class="ket">Kelas ${esc(s.kelas)} · ${esc(kg(s.total_kg))}</span></span>
         <span class="kanan">${esc(rupiah(s.saldo))}</span></a>`).join("")
         : `<div class="kosong">${daftar.length ? "Tidak ada yang cocok." : "Belum ada siswa. Admin bisa menambahkan di menu Kelola > Pengguna."}</div>`;
     }
-    $("#cari").oninput = gambar; gambar();
+    $("#cari").oninput = gambar;
+    $$("[data-kelas]").forEach((b) => b.onclick = () => {
+      kelas = b.dataset.kelas; sessionSet("kelasSaldo", kelas);
+      $$("[data-kelas]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); gambar();
+    });
+    $$("[data-urut]").forEach((b) => b.onclick = () => {
+      urut = b.dataset.urut; sessionSet("urutSaldo", urut);
+      $$("[data-urut]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); gambar();
+    });
+    gambar();
   }
 
   async function halamanDetailSaldo(id) {

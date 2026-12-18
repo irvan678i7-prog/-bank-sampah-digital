@@ -477,3 +477,38 @@ body.hal-masuk{background:transparent}
   body.cetak-struk .struk-dialog::backdrop{display:none}
   body.cetak-struk .struk-aksi{display:none!important}
 }
+
+/* ===== v11: lencana, setor cepat, saring saldo ===== */
+.lencana{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--l,#E3F1E8);color:var(--w,var(--hijau))}
+.lencana svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.lencana.inisial{border-radius:50%;font-size:14px;font-weight:800;letter-spacing:.02em}
+.row{justify-content:flex-start}
+.row .kiri{flex:1}
+.row .kanan{margin-left:auto}
+@media (hover:hover){.row:hover .lencana{transform:rotate(-6deg) scale(1.06)}}
+.lencana{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+/* jenis di menu Setor */
+.pil{position:relative;min-height:96px;gap:4px;padding:10px 6px}
+.pil .lencana{width:38px;height:38px;margin-bottom:2px}
+.pil[aria-pressed="true"] .lencana{background:#fff}
+.pil[aria-pressed="true"]::after{content:"";position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:50%;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231F6B4A' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat;animation:muncul .25s both}
+.pil[aria-pressed="true"]{box-shadow:0 6px 16px rgba(31,107,74,.25)}
+.langkah-berat{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.langkah-berat .chip{padding:0;font-variant-numeric:tabular-nums}
+.langkah-berat .chip:first-child{color:var(--merah)}
+.ringkas .nilai.detak{animation:detak .35s cubic-bezier(.2,.8,.2,1)}
+@keyframes detak{40%{transform:scale(1.14)}}
+.ringkas .nilai{transform-origin:right center}
+/* saring saldo */
+.saring{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px}
+.saring::-webkit-scrollbar{display:none}
+.saring .chip{flex:none}
+.chip[aria-pressed="true"]{background:var(--hijau);border-color:var(--hijau);color:#fff}
+.baris-urut{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.segmen.kecil{display:inline-grid;padding:3px}
+.segmen.kecil button{min-height:44px;padding:0 12px;font-size:13px}
+/* keadaan kosong */
+.kosong{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px 20px}
+.kosong::before{content:"";width:48px;height:48px;border-radius:50%;background:var(--hijau-pucat) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231F6B4A' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 19c0-8 6-14 15-14 0 9-6 15-14 15'/%3E%3Cpath d='M5 19l8-8'/%3E%3C/svg%3E") center/26px no-repeat}
+.kosong .btn{min-height:44px;padding:0 20px}
+@media (hover:hover){.pil:hover{border-color:var(--hijau-muda);box-shadow:0 4px 12px rgba(22,36,28,.08)}.chip:hover{border-color:var(--hijau-muda)}}
