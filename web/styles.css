@@ -612,3 +612,44 @@ body.hal-masuk{background:transparent}
 .kamu{font-size:11px;font-weight:800;color:#fff;background:var(--hijau);border-radius:999px;padding:2px 8px;vertical-align:2px}
 .mini-bar{display:block;height:5px;background:#E4EDDD;border-radius:999px;overflow:hidden;margin-top:5px;max-width:180px}
 .mini-bar i{display:block;height:100%;background:var(--hijau-muda);border-radius:999px;transform-origin:left;animation:tumbuhX .8s cubic-bezier(.2,.8,.2,1) both}
+
+/* ===== v14: tombol keluar, pengguna, cadangan ===== */
+.bilah-keluar{position:relative;height:0;z-index:5}
+.keluar-atas{position:absolute;right:12px;top:16px;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 12px;border-radius:999px;
+  border:1.5px solid #E7B8B4;background:#fff;color:var(--merah);font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(22,36,28,.06);
+  transition:background-color .2s,color .2s,transform .12s,box-shadow .2s}
+.keluar-atas svg,.nav-keluar svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.keluar-atas:active,.nav-keluar:active{transform:scale(.96)}
+.keluar-atas.yakin,.nav-keluar.yakin{background:var(--merah);color:#fff;border-color:var(--merah);animation:goyang .4s}
+.keluar-atas:focus-visible,.nav-keluar:focus-visible{outline:3px solid #2F7A57;outline-offset:2px}
+@media (hover:hover){.keluar-atas:not(.yakin):hover,.nav-keluar:not(.yakin):hover{background:#FDF1F0}}
+body.ada-keluar .view>header:first-child{padding-right:104px}
+body.ada-keluar .view>.btn-teks:first-child{margin-top:2px}
+@media (min-width:960px){
+  body.ada-nav .bilah-keluar{display:none}
+  body.ada-nav .view>header:first-child{padding-right:0}
+  body.ada-nav .nav-akun{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 10px;padding:14px 6px 4px}
+  .nav-akun .lencana{width:38px;height:38px;font-size:13px}
+  .nav-akun>span{display:flex;flex-direction:column;min-width:0}
+  .nav-keluar{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin-top:6px;border-radius:12px;
+    border:1.5px solid #E7B8B4;background:#fff;color:var(--merah);font-weight:700;font-size:14px;cursor:pointer;transition:background-color .2s,color .2s}
+}
+/* pengguna */
+.segmen .hitung{display:inline-block;margin-left:5px;font-size:11px;font-weight:800;background:rgba(31,107,74,.1);color:var(--hijau);border-radius:999px;padding:1px 7px}
+.row .kanan.ubah{display:flex;align-items:center;gap:2px;font-size:13px;color:var(--hijau)}
+.row .kanan.ubah svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+@media (hover:hover){a.row:hover .kanan.ubah svg{transform:translateX(3px)}}
+/* cadangan */
+.status-cadangan .status-atas{display:flex;align-items:center;gap:12px}
+.status-cadangan .status-atas b{display:block;font-size:16px}
+.status-cadangan .status-atas small{font-size:12px;color:var(--teks-2)}
+.status-cadangan .lencana{width:46px;height:46px}
+.status-cadangan.aman{border-left:4px solid var(--hijau)}
+.status-cadangan.aman .lencana{--w:#1F6B4A;--l:#E3F1E8}
+.status-cadangan.perlu{border-left:4px solid var(--kuning);background:#FFFBF2}
+.status-cadangan.perlu .lencana{--w:#9A6A00;--l:#FFF1D6}
+.baris-cadangan.pulih{opacity:.75}
+.baris-cadangan .kiri{flex:1 1 160px}
+.segmen button{white-space:nowrap}
+@media (max-width:420px){.segmen .hitung{margin-left:3px;padding:1px 5px}.view[data-hal="pengguna"] .segmen button{font-size:13px;padding:0 2px}}
+.view[data-hal="pengguna"] .grid2 .btn{padding:0 8px;white-space:nowrap}

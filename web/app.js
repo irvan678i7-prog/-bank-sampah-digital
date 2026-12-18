@@ -148,7 +148,8 @@
     return `<span class="lencana" style="--w:${w};--l:${l}">${SVG(k ? k[3] : IKON_DAUR)}</span>`;
   }
   function lencanaSiswa(nama) {
-    const kata = String(nama || "?").trim().split(/\s+/), [w, l] = hashWarna(nama || "");
+    // Lewati kata yang tidak diawali huruf, mis. "(Petugas)".
+    const huruf = String(nama || "").trim().split(/\s+/).filter((x) => /^\p{L}/u.test(x)), kata = huruf.length ? huruf : ["?"], [w, l] = hashWarna(nama || "");
     const ini = (kata[0][0] + (kata.length > 1 ? kata[kata.length - 1][0] : "")).toUpperCase();
     return `<span class="lencana inisial" style="--w:${w};--l:${l}" aria-hidden="true">${esc(ini)}</span>`;
   }
@@ -288,7 +289,9 @@
         <span><b>Bank Sampah</b><small>${utuh(CFG.NAMA_SEKOLAH || "")}</small></span></div>`
       + m.map(([k, l]) => `<a href="#/${k}"${k === aktif ? ' aria-current="page"' : ""}>
       <svg viewBox="0 0 24 24" aria-hidden="true">${IKON[k]}</svg>${l}</a>`).join("")
-      + `<div class="nav-akun"><b>${esc(pengguna.nama)}</b><small>${esc(NAMA_PERAN[pengguna.peran] || "")}</small></div>`;
+      + `<div class="nav-akun">${lencanaSiswa(pengguna.nama)}<span><b>${esc(pengguna.nama)}</b><small>${esc(NAMA_PERAN[pengguna.peran] || "")}</small></span>
+        <button type="button" class="nav-keluar" title="Keluar dari akun">${IKON_KELUAR}<span>Keluar</span></button></div>`;
+    tombolKeluar($(".nav-keluar", nav));
     nav.hidden = false;
     document.body.classList.add("ada-nav");
   }
@@ -311,6 +314,8 @@
     const [hal, param] = hash.split("/");
     // Kelas tata letak diatur di satu tempat supaya tidak "bocor" antarhalaman.
     document.body.classList.remove("hal-masuk", "ada-nav");
+    const masukPenuh = !!(pengguna && pengguna.peran);
+    $("#keluar-atas").hidden = !masukPenuh; document.body.classList.toggle("ada-keluar", masukPenuh);
     view.dataset.hal = !pengguna || !pengguna.peran ? "masuk"
       : pengguna.peran === "siswa" ? (hal === "peringkat" ? "peringkat" : "siswa") : (hal || "beranda");
     if (param) view.dataset.sub = "1"; else delete view.dataset.sub;
@@ -423,6 +428,17 @@
       <button class="btn btn-keluar" id="keluar" type="button">${IKON_KELUAR} Keluar</button></div>`);
     $("#keluar").onclick = keluar;
   }
+  // Ketuk sekali: minta konfirmasi; ketuk lagi dalam 3 detik: keluar.
+  function tombolKeluar(b) {
+    let siap = 0, waktu;
+    const label = $("span", b);
+    b.onclick = () => {
+      if (Date.now() - siap < 3000) { clearTimeout(waktu); return keluar(); }
+      siap = Date.now(); b.classList.add("yakin"); label.textContent = "Ketuk lagi untuk keluar"; getar(15);
+      clearTimeout(waktu);
+      waktu = setTimeout(() => { b.classList.remove("yakin"); label.textContent = "Keluar"; }, 3000);
+    };
+  }
   async function keluar() {
     try { await api.keluar(); } catch (e) { /* sesi lokal tetap dihapus */ }
     pengguna = null;
@@ -508,7 +524,6 @@
       </section>
       <p class="small muted" style="margin:0">Setor sampah dan penarikan saldo dilakukan lewat petugas bank sampah di sekolah.</p>
       ${formSandi()}
-      <button class="btn btn-keluar" id="keluar" type="button">${IKON_KELUAR} Keluar</button>
       </div>`);
     pasangLevel(s.total_kg);
     pasangStruk(view, riwayat, { nama: s.nama, kelas: s.kelas, nis: s.nis });
@@ -529,7 +544,6 @@
       if (buka) kotak.scrollIntoView({ behavior: kurangGerak() ? "auto" : "smooth", block: "nearest" });
     };
     $("#unduh-buku").onclick = () => unduhBuku(s, riwayat);
-    $("#keluar").onclick = keluar;
   }
 
   // ------------------------------------------------------------ dampak lingkungan
@@ -1215,11 +1229,11 @@
       ${kepala("Kelola pengguna", "Akun aplikasi", `${jumlah("admin")} admin · ${jumlah("petugas")} petugas · ${jumlah("siswa")} siswa`)}
       ${ambilKilat()}
       <div class="grid2">
-        <a class="btn btn-utama" href="#/pengguna/baru">Tambah Pengguna</a>
-        <a class="btn btn-garis" href="#/pengguna/impor">Impor Siswa</a>
+        <a class="btn btn-utama" href="#/pengguna/baru">${SVG('<path d="M12 5v14M5 12h14"/>').replace("<svg", '<svg class="ikon"')} Tambah Akun</a>
+        <a class="btn btn-garis" href="#/pengguna/impor">${SVG('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 18v-6M9 15l3-3 3 3"/>').replace("<svg", '<svg class="ikon"')} Impor Siswa</a>
       </div>
       <div class="segmen" role="group" aria-label="Saring menurut peran">
-        ${["semua", "admin", "petugas", "siswa"].map((f) => `<button type="button" data-f="${f}" aria-pressed="${f === filter}">${f === "semua" ? "Semua" : NAMA_PERAN[f]}</button>`).join("")}
+        ${["semua", "admin", "petugas", "siswa"].map((f) => `<button type="button" data-f="${f}" aria-pressed="${f === filter}">${f === "semua" ? "Semua" : NAMA_PERAN[f]}<small class="hitung">${jumlah(f)}</small></button>`).join("")}
       </div>
       <div class="field"><label for="cari">Cari pengguna</label>
         <input class="input" id="cari" type="search" placeholder="Nama, email, NIS, atau kelas" autocomplete="off"></div>
@@ -1229,10 +1243,10 @@
       const cocok = daftar.filter((u) => (filter === "semua" || u.peran === filter) &&
         (!q || [u.nama, u.email, u.siswa && u.siswa.nis, u.siswa && u.siswa.kelas].join(" ").toLowerCase().includes(q)));
       $("#daftar").innerHTML = cocok.length ? cocok.map((u) => `<a class="row" href="#/pengguna/${encodeURIComponent(u.id)}">
-          <span class="kiri"><span class="nama">${esc(u.nama)}${u.id === pengguna.id ? " (Anda)" : ""}</span>
+          ${lencanaSiswa(u.nama)}<span class="kiri"><span class="nama">${esc(u.nama)}${u.id === pengguna.id ? ' <span class="kamu">Anda</span>' : ""}</span>
             <span class="ket"><span class="peran ${u.peran}">${NAMA_PERAN[u.peran]}</span>
             ${u.peran === "siswa" && u.siswa ? `Kelas ${esc(u.siswa.kelas)} · NIS ${esc(u.siswa.nis)}` : esc(u.email)}</span></span>
-          <span class="kanan">Ubah ›</span></a>`).join("")
+          <span class="kanan ubah"><span>Ubah</span>${SVG('<path d="M9 6l6 6-6 6"/>')}</span></a>`).join("")
         : `<div class="kosong">Tidak ada pengguna yang cocok.</div>`;
     }
     $$("[data-f]").forEach((b) => b.onclick = () => {
@@ -1465,21 +1479,33 @@
     const daftar = await api.daftarCadangan();
     const penuh = daftar.filter((c) => c.jenis !== "hapus-siswa"), siswa = daftar.filter((c) => c.jenis === "hapus-siswa");
     const ringkas = (c) => { const r = c.ringkas || {}; return `${fmtAngka(r.siswa)} siswa · ${fmtAngka(r.setoran)} setoran · ${fmtAngka(r.penarikan)} penarikan`; };
+    const now = new Date(), terakhir = penuh[0], hari = terakhir ? Math.floor((now - new Date(terakhir.dibuat_pada)) / 864e5) : null;
+    const senin = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((8 - now.getDay()) % 7 || 7));
+    const aman = hari !== null && hari <= 8;
+    const LENCANA_CADANGAN = {
+      mingguan: ["#1F6B4A", "#E3F1E8", '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15l2 2 4-4"/>'],
+      manual: ["#2F6FB0", "#E3EEF9", IKON.cadangan],
+      "naik-kelas": ["#9A6A00", "#FFF1D6", IKON.naik]
+    };
+    const lencanaCadangan = (j) => { const [w, l, ikon] = LENCANA_CADANGAN[j] || LENCANA_CADANGAN.manual; return `<span class="lencana" style="--w:${w};--l:${l}">${SVG(ikon)}</span>`; };
     tampil(`<a href="#/kelola" class="btn-teks" style="align-self:flex-start;display:flex;align-items:center">‹ Kelola</a>
       ${kepala("Cadangan data", "Cadangan & pemulihan", "Salinan otomatis setiap Senin dini hari.")}
       ${ambilKilat()}
-      <section class="card"><h2>Buat cadangan</h2>
+      <section class="card status-cadangan ${aman ? "aman" : "perlu"}">
+        <div class="status-atas"><span class="lencana">${SVG(aman ? '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>' : '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16.5v.5"/>')}</span>
+          <div><b>${terakhir ? (hari === 0 ? "Dicadangkan hari ini" : `Cadangan terakhir ${hari} hari lalu`) : "Belum ada cadangan"}</b>
+            <small>${terakhir ? esc(tglJam(terakhir.dibuat_pada)) + " · " : ""}otomatis berikutnya ${esc(senin.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" }))} dini hari</small></div></div>
         <p class="small muted" style="margin:0">Cadangan menyimpan salinan seluruh siswa, setoran, dan penarikan di database. Unduh sebagai Excel untuk disimpan di komputer sekolah. Disimpan 4 cadangan mingguan dan 5 cadangan manual terakhir.</p>
         <button class="btn btn-hijau" id="buat-cadangan" type="button">Buat Cadangan Sekarang</button></section>
       <section class="list" aria-label="Cadangan lengkap"><h2>Cadangan lengkap</h2>
-        ${penuh.length ? penuh.map((c) => `<div class="row"><div class="kiri"><div class="nama">${esc(NAMA_CADANGAN[c.jenis] || c.jenis)}</div>
+        ${penuh.length ? penuh.map((c) => `<div class="row">${lencanaCadangan(c.jenis)}<div class="kiri"><div class="nama">${esc(NAMA_CADANGAN[c.jenis] || c.jenis)}</div>
           <div class="ket">${esc(tglJam(c.dibuat_pada))} · ${esc(ringkas(c))}</div></div>
           <button type="button" class="btn-kecil" data-unduh-cadangan="${c.id}" aria-label="Unduh Excel ${esc(NAMA_CADANGAN[c.jenis] || c.jenis)} ${esc(tglJam(c.dibuat_pada))}">${IKON_UNDUH} Excel</button></div>`).join("")
           : `<div class="kosong">Belum ada cadangan. Cadangan otomatis pertama dibuat Senin dini hari, atau ketuk Buat Cadangan Sekarang.</div>`}
       </section>
       <section class="list" aria-label="Siswa yang dihapus"><h2>Siswa yang dihapus</h2>
         <p class="small muted" style="margin:0 0 4px">Data siswa yang akunnya dihapus disimpan di sini dan bisa dipulihkan beserta seluruh riwayatnya.</p>
-        ${siswa.length ? siswa.map((c) => `<div class="row baris-cadangan"><div class="kiri"><div class="nama">${esc(c.keterangan || "Siswa")}</div>
+        ${siswa.length ? siswa.map((c) => `<div class="row baris-cadangan${c.dipulihkan_pada ? " pulih" : ""}">${lencanaSiswa((c.keterangan || "Siswa").split(" · ")[0])}<div class="kiri"><div class="nama">${esc(c.keterangan || "Siswa")}</div>
           <div class="ket">Dihapus ${esc(tglJam(c.dibuat_pada))} · ${fmtAngka((c.ringkas || {}).setoran)} setoran · saldo ${esc(rupiah((c.ringkas || {}).saldo))}</div></div>
           <div class="aksi-cadangan">
             <button type="button" class="btn-kecil" data-unduh-cadangan="${c.id}" aria-label="Unduh Excel data ${esc(c.keterangan || "siswa")}">${IKON_UNDUH} Excel</button>
@@ -1561,7 +1587,6 @@
         <div class="pesan-error" id="err-jenis" role="alert"></div>
         <button class="btn btn-garis" type="submit">Tambah Jenis</button></form>` : ""}
       ${formSandi()}
-      <button class="btn btn-keluar" id="keluar" type="button">${IKON_KELUAR} Keluar</button>
       ${api.mode === "demo" ? `<button class="btn btn-bahaya" id="reset" type="button">Kembalikan data contoh</button>` : ""}`);
 
     $$("[data-harga],[data-harga-baru]").forEach((inp) => inp.oninput = () => {
@@ -1618,7 +1643,6 @@
       catch (e) { err.textContent = e.message; sibuk(tombol, false); }
     };
     pasangFormSandi();
-    $("#keluar").onclick = keluar;
     if ($("#reset")) $("#reset").onclick = () => { api.resetDemo(); pengguna = null; toast("Data contoh dikembalikan"); pindah("#/beranda"); };
   }
 
@@ -1633,6 +1657,7 @@
     try { pengguna = await api.sesi(); } catch (e) { pengguna = null; }
     // Sesi tidak berlaku lagi (mis. akun dihapus, keluar di tab lain): kembali ke halaman masuk,
     // jangan tampilkan daftar kosong seolah data hilang.
+    tombolKeluar($("#keluar-atas"));
     if (api.saatSesiBerakhir) api.saatSesiBerakhir(() => { if (pengguna) { pengguna = null; try { sessionStorage.clear(); } catch (e) { /* abaikan */ } route(); } });
     window.addEventListener("hashchange", route);
     route();
