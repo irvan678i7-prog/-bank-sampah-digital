@@ -728,3 +728,27 @@ body.ada-keluar .view>.btn-teks:first-child{margin-top:2px}
 .bulan-kepala .plus{color:var(--hijau)}
 .bulan-kepala .minus{color:var(--merah)}
 .view[data-hal="saldo"] .grid2 .btn .ikon,.view[data-hal="saldo"] .btn .ikon{width:18px;height:18px}
+
+/* ===== v17: beranda & siswa ===== */
+.grafik-mini{display:flex;flex-direction:column;gap:6px}
+.gm-batang{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;height:96px;align-items:end}
+.gm{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;border:0;background:none;padding:0;cursor:pointer;font:inherit;color:inherit;border-radius:8px;min-width:0}
+.gm i{display:block;width:100%;max-width:34px;height:calc((100% - 20px) * var(--h));min-height:3px;border-radius:7px 7px 3px 3px;background:var(--hijau-muda);transform-origin:bottom;animation:tumbuhY .7s cubic-bezier(.2,.8,.2,1) both;transition:background-color .2s,transform .2s}
+.gm:nth-child(2) i{animation-delay:.04s}.gm:nth-child(3) i{animation-delay:.08s}.gm:nth-child(4) i{animation-delay:.12s}.gm:nth-child(5) i{animation-delay:.16s}.gm:nth-child(6) i{animation-delay:.2s}.gm:nth-child(7) i{animation-delay:.24s}
+.gm span{font-size:11px;font-weight:600;color:var(--teks-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.gm.sorot i{background:var(--kuning)}
+.gm[aria-pressed="true"] i{background:var(--hijau);transform:scaleX(1.08)}
+.gm[aria-pressed="true"] span{color:var(--hijau);font-weight:800}
+.gm:focus-visible{outline:3px solid #2F7A57;outline-offset:2px}
+@media (hover:hover){.gm:hover i{filter:brightness(.95)}}
+.gm-ket{font-size:12px;font-weight:600;color:var(--teks-2);min-height:18px}
+/* di kartu hijau */
+.hero .grafik-mini{background:rgba(255,255,255,.1);border-radius:14px;padding:12px 12px 8px}
+.hero .gm-batang{height:84px}
+.hero .gm i{background:rgba(255,255,255,.45)}
+.hero .gm.sorot i{background:var(--kuning)}
+.hero .gm[aria-pressed="true"] i{background:#fff}
+.hero .gm span,.hero .gm-ket{color:#E3F1E8}
+.hero .gm[aria-pressed="true"] span{color:#fff}
+.hero .gm:focus-visible{outline-color:#fff}
+.hero .label.terakhir{background:rgba(255,255,255,.12);border-radius:10px;padding:7px 12px;align-self:flex-start}

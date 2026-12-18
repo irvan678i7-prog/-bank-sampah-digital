@@ -125,7 +125,7 @@
   // Kata bertanda minus (mis. "Al-Ghifari") tidak dipotong di tengah.
   const utuh = (s) => esc(s).replace(/(\S+-\S+)/g, '<span class="utuh">$1</span>');
   function kepala(eyebrow, judul, sub) {
-    return `<header><div class="eyebrow">${esc(eyebrow)}</div><h1>${utuh(judul)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</header>`;
+    return `<header><div class="eyebrow">${esc(eyebrow)}</div><h1>${utuh(judul)}</h1>${sub ? `<div class="sub">${utuh(sub)}</div>` : ""}</header>`;
   }
   function ambilKilat() { const k = kilat; kilat = ""; return k ? `<div class="kilat" role="status">${esc(k)}</div>` : ""; }
   // ------------------------------------------------------------ lencana: ikon jenis sampah & inisial siswa
@@ -155,6 +155,58 @@
     return `<span class="lencana inisial" style="--w:${w};--l:${l}" aria-hidden="true">${esc(ini)}</span>`;
   }
   const LENCANA_TARIK = `<span class="lencana" style="--w:#B3261E;--l:#FDECEA">${SVG('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}</span>`;
+
+  // ------------------------------------------------------------ riwayat per bulan (detail saldo & halaman siswa)
+  function bagianRiwayat(riwayat) {
+    return `<section class="list" aria-label="Riwayat"><div class="judul-riwayat"><h2>Riwayat</h2>
+        ${riwayat.length ? `<div class="segmen kecil" role="group" aria-label="Saring riwayat">
+          ${[["semua", "Semua"], ["setor", "Setoran"], ["tarik", "Penarikan"]].map(([k, l]) => `<button type="button" data-saring="${k}" aria-pressed="${k === "semua"}">${l}<small class="hitung">${riwayat.filter((r) => k === "semua" || r.tipe === k).length}</small></button>`).join("")}</div>` : ""}</div>
+        <div id="isi-riwayat"></div></section>`;
+  }
+  // o: { bisaBatal, tampilPetugas, tambahan (data siswa untuk struk), baru (setoran yang ditandai), kosong }
+  function pasangRiwayat(riwayat, o) {
+    const idBaru = new Set((o.baru || []).map((r) => r.id));
+    function gambar(saring) {
+      const daftar = riwayat.filter((r) => saring === "semua" || r.tipe === saring), wadah = $("#isi-riwayat");
+      if (!daftar.length) { wadah.innerHTML = `<div class="kosong">${riwayat.length ? "Tidak ada transaksi jenis ini." : esc(o.kosong || "Belum ada transaksi.")}</div>`; return; }
+      const grup = new Map();
+      daftar.forEach((r) => { const k = new Date(r.waktu).toLocaleDateString("id-ID", { month: "long", year: "numeric" }); if (!grup.has(k)) grup.set(k, []); grup.get(k).push(r); });
+      wadah.innerHTML = [...grup].map(([bulan, rs]) => {
+        const masuk = rs.filter((r) => r.tipe === "setor").reduce((a, r) => a + r.nilai, 0), keluar = rs.filter((r) => r.tipe === "tarik").reduce((a, r) => a + r.nilai, 0);
+        return `<div class="bulan-kepala"><b>${esc(bulan)}</b><small>${masuk ? `<span class="plus">+${esc(rupiah(masuk))}</span>` : ""}${keluar ? `<span class="minus">−${esc(rupiah(keluar))}</span>` : ""}</small></div>`
+          + rs.map((r) => barisTransaksi(r, false, o.bisaBatal, o.tampilPetugas)).join("");
+      }).join("");
+      if (o.bisaBatal) pasangBatal(wadah);
+      pasangStruk(wadah, riwayat, o.tambahan);
+      $$("[data-struk]", wadah).forEach((b) => { if (idBaru.has(b.dataset.struk)) b.closest(".row").classList.add("baru"); });
+    }
+    gambar("semua");
+    $$("[data-saring]").forEach((b) => b.onclick = () => {
+      $$("[data-saring]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); gambar(b.dataset.saring);
+    });
+  }
+  // Grafik batang kecil; ketuk batang untuk melihat angkanya.
+  function grafikMini(id, judul, data, fmt) {
+    const maks = Math.max(...data.map((d) => d.nilai), 0.001);
+    return `<div class="grafik-mini" id="${id}"><div class="gm-batang">${data.map((d, i) => `<button type="button" class="gm${d.sorot ? " sorot" : ""}" data-i="${i}" aria-pressed="false"
+        aria-label="${esc(d.label + ": " + fmt(d.nilai))}" style="--h:${Math.max(0.04, d.nilai / maks).toFixed(3)}"><i></i><span>${esc(d.pendek)}</span></button>`).join("")}</div>
+      <div class="gm-ket" aria-live="polite">${esc(judul)}</div></div>`;
+  }
+  function pasangGrafikMini(id, judul, data, fmt) {
+    const g = $("#" + id);
+    if (!g) return;
+    $$(".gm", g).forEach((b) => b.onclick = () => {
+      const nyala = b.getAttribute("aria-pressed") !== "true", d = data[b.dataset.i];
+      $$(".gm", g).forEach((x) => x.setAttribute("aria-pressed", "false"));
+      b.setAttribute("aria-pressed", String(nyala));
+      $(".gm-ket", g).textContent = nyala ? `${d.label}: ${fmt(d.nilai)}${d.ket ? " · " + d.ket : ""}` : judul;
+    });
+  }
+  const awalHari = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  function sejak(w) {
+    const h = Math.round((awalHari(new Date()) - awalHari(new Date(w))) / 864e5);
+    return h <= 0 ? "hari ini" : h === 1 ? "kemarin" : h + " hari lalu";
+  }
 
   // tampilPetugas: tampilkan nama akun yang mencatat (layar admin/petugas).
   function barisTransaksi(r, tampilNama, bisaBatal, tampilPetugas) {
@@ -489,6 +541,14 @@
     let lihat = null; try { lihat = localStorage.getItem(kunciLihat); } catch (e) { /* abaikan */ }
     const baru = lihat ? setoranSaya.filter((r) => new Date(r.waktu) > new Date(lihat)) : [];
     if (setoranSaya.length) try { localStorage.setItem(kunciLihat, setoranSaya[0].waktu); } catch (e) { /* abaikan */ }
+    const now = new Date();
+    const bulanan = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
+      const rs = setoranSaya.filter((r) => { const w = new Date(r.waktu); return w.getFullYear() === d.getFullYear() && w.getMonth() === d.getMonth(); });
+      return { label: d.toLocaleDateString("id-ID", { month: "long", year: "numeric" }), pendek: d.toLocaleDateString("id-ID", { month: "short" }),
+        nilai: Math.round(rs.reduce((a, r) => a + r.berat_kg, 0) * 10) / 10, ket: rs.length ? `${rs.length} setoran · +${rupiah(rs.reduce((a, r) => a + r.nilai, 0))}` : "belum ada setoran", sorot: i === 5 };
+    });
+    const JUDUL_GRAFIK = "Ketuk batang untuk melihat rinciannya";
     tampil(`${kepala(sapaan(), s.nama, "Kelas " + s.kelas + " · NIS " + s.nis)}
       ${baru.length ? `<div class="kilat" role="status"><b>${baru.length} setoran baru</b> sejak terakhir kamu membuka: +${esc(rupiah(baru.reduce((a, r) => a + r.nilai, 0)))}. Ketuk setoran di Riwayat untuk melihat struknya.</div>` : ""}
       <div class="susun">
@@ -498,7 +558,9 @@
           <div class="stat"><b>${angkaAnim(s.total_kg, "kg")}</b><span>Sampah disetor</span></div>
           <div class="stat"><b>${angkaAnim(s.total_tarik, "rp")}</b><span>Sudah ditarik</span></div>
         </div>
+        ${setoranSaya.length ? `<div class="label terakhir">Setoran terakhir ${esc(sejak(setoranSaya[0].waktu))} · ${esc(setoranSaya[0].jenis)} ${esc(kg(setoranSaya[0].berat_kg))}</div>` : ""}
       </section>
+      ${setoranSaya.length ? `<section class="card"><h2>Sampahmu 6 bulan terakhir</h2>${grafikMini("grafik-siswa", JUDUL_GRAFIK, bulanan, kg)}</section>` : ""}
       ${kartuLevel(s.total_kg)}
       ${kartuDampak(riwayat.filter((r) => r.tipe === "setor"), "Dampakmu bagi bumi")}
       <div class="pintasan">
@@ -509,15 +571,13 @@
       <button class="btn btn-garis" id="unduh-buku" type="button">${IKON_UNDUH} Unduh Buku Tabungan (PDF)</button>
       </div>
       <div class="susun">
-      <section class="list" aria-label="Riwayat"><h2>Riwayat</h2>
-        ${riwayat.length ? riwayat.map((r) => barisTransaksi(r, false)).join("") : `<div class="kosong">Belum ada setoran. Ayo mulai menabung sampah!</div>`}
-      </section>
+      ${bagianRiwayat(riwayat)}
       <p class="small muted" style="margin:0">Setor sampah dan penarikan saldo dilakukan lewat petugas bank sampah di sekolah.</p>
       ${formSandi()}
       </div>`);
     pasangLevel(s.total_kg);
-    pasangStruk(view, riwayat, { nama: s.nama, kelas: s.kelas, nis: s.nis });
-    baru.forEach((r) => { const b = $(`[data-struk="${r.id}"]`); if (b) b.closest(".row").classList.add("baru"); });
+    pasangRiwayat(riwayat, { tambahan: { nama: s.nama, kelas: s.kelas, nis: s.nis }, baru, kosong: "Belum ada setoran. Ayo mulai menabung sampah!" });
+    pasangGrafikMini("grafik-siswa", JUDUL_GRAFIK, bulanan, kg);
     pasangFormSandi();
     $("#kartu-saya").onclick = async (e) => {
       const b = e.currentTarget, kotak = $("#qr-saya"), buka = kotak.hidden;
@@ -737,14 +797,23 @@
   // ------------------------------------------------------------ beranda
   async function halamanBeranda() {
     const now = new Date();
-    const [bulanIni, terbaru] = await Promise.all([api.setoranAntara(awalBulan(now), awalBulanBerikut(now)), api.terbaru(5)]);
+    const hari0 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6), dari = hari0 < awalBulan(now) ? hari0 : awalBulan(now);
+    const [rentang, terbaru] = await Promise.all([api.setoranAntara(dari, awalBulanBerikut(now)), api.terbaru(5)]);
+    const bulanIni = rentang.filter((r) => new Date(r.waktu) >= awalBulan(now));
+    const harian = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(hari0.getFullYear(), hari0.getMonth(), hari0.getDate() + i);
+      const rs = rentang.filter((r) => +awalHari(new Date(r.waktu)) === +d);
+      return { label: d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" }), pendek: i === 6 ? "Hari ini" : d.toLocaleDateString("id-ID", { weekday: "short" }),
+        nilai: Math.round(rs.reduce((a, r) => a + r.berat_kg, 0) * 10) / 10, ket: `${rs.length} setoran`, sorot: i === 6 };
+    });
+    const JUDUL_7 = "7 hari terakhir · ketuk batang untuk rinciannya";
     const totalKg = bulanIni.reduce((a, r) => a + r.berat_kg, 0);
     const totalNilai = bulanIni.reduce((a, r) => a + r.nilai, 0);
     const siswaAktif = new Set(bulanIni.map((r) => r.nama + "|" + r.kelas)).size;
     const admin = pengguna.peran === "admin";
     const namaBulan = now.toLocaleDateString("id-ID", { month: "long" });
     tampil(`
-      ${kepala(sapaan() + ", " + pengguna.nama, "Bank Sampah " + (CFG.NAMA_SEKOLAH || ""), (CFG.NAMA_PROGRAM || "Tabungan Hijau") + " · " + NAMA_PERAN[pengguna.peran])}
+      ${kepala(sapaan(), pengguna.nama, "Bank Sampah " + (CFG.NAMA_SEKOLAH || "") + " · " + NAMA_PERAN[pengguna.peran])}
       ${ambilKilat()}
       <div class="susun">
       <section class="hero" aria-label="Ringkasan bulan ini">
@@ -752,8 +821,10 @@
         <div class="stats">
           <div class="stat"><b>${angkaAnim(bulanIni.length, "int")}</b><span>Setoran</span></div>
           <div class="stat"><b>${angkaAnim(siswaAktif, "int")}</b><span>Siswa menyetor</span></div>
+          <div class="stat"><b>${angkaAnim(harian[6].nilai, "kg")}</b><span>Hari ini</span></div>
+          <div class="stat"><b>${angkaAnim(totalNilai, "rp")}</b><span>Nilai tabungan</span></div>
         </div>
-        <div class="label">Nilai tabungan tercipta ${angkaAnim(totalNilai, "rp")}</div>
+        ${grafikMini("grafik-7", JUDUL_7, harian, kg)}
       </section>
       <div class="grid2">
         <a class="btn btn-utama" href="#/setor">Setor Sampah</a>
@@ -772,6 +843,7 @@
       </section>`);
     if (admin) pasangBatal(view);
     pasangStruk(view, terbaru);
+    pasangGrafikMini("grafik-7", JUDUL_7, harian, kg);
   }
 
   // ------------------------------------------------------------ pilih siswa (dipakai Setor & Tarik)
@@ -1058,29 +1130,8 @@
         <button class="btn btn-garis" id="unduh-buku" type="button" aria-label="Unduh buku tabungan (PDF)">${IKON_UNDUH} Buku Tabungan</button>
         <button class="btn btn-garis" id="unduh-kartu" type="button" aria-label="Unduh kartu QR (PDF)" ${s.nis ? "" : "disabled"}>${IKON_SVG("kartu")} Kartu QR</button>
       </div>
-      <section class="list" aria-label="Riwayat"><div class="judul-riwayat"><h2>Riwayat</h2>
-        ${riwayat.length ? `<div class="segmen kecil" role="group" aria-label="Saring riwayat">
-          ${[["semua", "Semua"], ["setor", "Setoran"], ["tarik", "Penarikan"]].map(([k, l]) => `<button type="button" data-saring="${k}" aria-pressed="${k === "semua"}">${l}<small class="hitung">${riwayat.filter((r) => k === "semua" || r.tipe === k).length}</small></button>`).join("")}</div>` : ""}</div>
-        <div id="isi-riwayat"></div>
-      </section>`);
-    // Riwayat dikelompokkan per bulan, bisa disaring setoran/penarikan.
-    function gambarRiwayat(saring) {
-      const daftar = riwayat.filter((r) => saring === "semua" || r.tipe === saring), wadah = $("#isi-riwayat");
-      if (!daftar.length) { wadah.innerHTML = `<div class="kosong">${riwayat.length ? "Tidak ada transaksi jenis ini." : "Belum ada transaksi."}</div>`; return; }
-      const grup = new Map();
-      daftar.forEach((r) => { const k = new Date(r.waktu).toLocaleDateString("id-ID", { month: "long", year: "numeric" }); if (!grup.has(k)) grup.set(k, []); grup.get(k).push(r); });
-      wadah.innerHTML = [...grup].map(([bulan, rs]) => {
-        const masuk = rs.filter((r) => r.tipe === "setor").reduce((a, r) => a + r.nilai, 0), keluar = rs.filter((r) => r.tipe === "tarik").reduce((a, r) => a + r.nilai, 0);
-        return `<div class="bulan-kepala"><b>${esc(bulan)}</b><small>${masuk ? `<span class="plus">+${esc(rupiah(masuk))}</span>` : ""}${keluar ? `<span class="minus">−${esc(rupiah(keluar))}</span>` : ""}</small></div>`
-          + rs.map((r) => barisTransaksi(r, false, admin, true)).join("");
-      }).join("");
-      if (admin) pasangBatal(wadah);
-      pasangStruk(wadah, riwayat, { nama: s.nama, kelas: s.kelas, nis: s.nis });
-    }
-    gambarRiwayat("semua");
-    $$("[data-saring]").forEach((b) => b.onclick = () => {
-      $$("[data-saring]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); gambarRiwayat(b.dataset.saring);
-    });
+      ${bagianRiwayat(riwayat)}`);
+    pasangRiwayat(riwayat, { bisaBatal: admin, tampilPetugas: true, tambahan: { nama: s.nama, kelas: s.kelas, nis: s.nis } });
     $("#unduh-buku").onclick = () => unduhBuku(s, riwayat);
     $("#unduh-kartu").onclick = async (e) => {
       const tombol = e.currentTarget;
