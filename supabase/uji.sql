@@ -152,6 +152,8 @@ begin
   execute 'reset role';
 
   -- 14. Peringkat: dua siswa bernama sama di kelas yang sama, hanya baris milik sendiri yang bertanda "saya".
+  --     Akun siswa A ikut terhapus di uji 9 (pemulihan tidak mengembalikan akun), jadi dibuat ulang dulu.
+  insert into public.pengguna (id, nama, peran, siswa_id) values ('00000000-0000-4000-8000-0000000000a3', 'Uji Siswa A', 'siswa', a);
   update public.siswa set nama = 'Uji Siswa A' where id = b;
   perform pg_temp.sebagai('00000000-0000-4000-8000-0000000000a3');
   select count(*) into n from json_array_elements(public.peringkat(now() - interval '1 day', now() + interval '1 day', 50)->'siswa') x
