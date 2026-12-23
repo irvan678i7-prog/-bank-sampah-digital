@@ -152,7 +152,9 @@
     const totalKg = setoran.reduce((a, r) => a + r.berat_kg, 0);
     const totalNilai = setoran.reduce((a, r) => a + r.nilai, 0);
     const totalTarik = penarikan.reduce((a, r) => a + r.nilai, 0);
-    const siswaSet = new Set(setoran.map((r) => r.nama + "|" + r.kelas));
+    // Siswa dikenali dari NIS, jadi dua siswa bernama sama di kelas yang sama tidak tergabung.
+    const idSiswa = (r) => r.nis ? "n:" + r.nis : "k:" + r.nama + "|" + r.kelas;
+    const siswaSet = new Set(setoran.map(idSiswa));
 
     const rinci = bagianPeriode(per.jenis, dari, sampai), rincian = rinci.bagian;
     setoran.forEach((r) => {
@@ -166,18 +168,17 @@
       const m = new Map();
       setoran.forEach((r) => {
         const k = kunci(r);
-        const x = m.get(k) || { nama: k, kg: 0, nilai: 0, setoran: 0, siswa: new Set() };
-        x.kg += r.berat_kg; x.nilai += r.nilai; x.setoran++; x.siswa.add(r.nama + "|" + r.kelas);
+        const x = m.get(k) || { nama: k, kg: 0, nilai: 0, setoran: 0, siswa: new Set(), contoh: r };
+        x.kg += r.berat_kg; x.nilai += r.nilai; x.setoran++; x.siswa.add(idSiswa(r));
         m.set(k, x);
       });
-      return Array.from(m.values()).map((x) => ({ ...x, siswa: x.siswa.size, porsi: totalKg ? x.kg / totalKg : 0 }))
+      return Array.from(m.values()).map(({ contoh, ...x }) => ({ ...x, contoh, siswa: x.siswa.size, porsi: totalKg ? x.kg / totalKg : 0 }))
         .sort((a, b) => b.kg - a.kg);
     }
-    const perJenis = kelompok((r) => r.jenis).map((x, i) => ({ ...x, warna: WARNA_JENIS[i % WARNA_JENIS.length] }));
-    const perKelas = kelompok((r) => r.kelas);
-    const perSiswa = kelompok((r) => r.nama + "|" + r.kelas).map((x) => {
-      const [nama, kelas] = x.nama.split("|"); return { ...x, nama, kelas };
-    });
+    const tanpaContoh = ({ contoh, ...x }) => x;
+    const perJenis = kelompok((r) => r.jenis).map((x, i) => ({ ...tanpaContoh(x), warna: WARNA_JENIS[i % WARNA_JENIS.length] }));
+    const perKelas = kelompok((r) => r.kelas).map(tanpaContoh);
+    const perSiswa = kelompok(idSiswa).map((x) => ({ ...tanpaContoh(x), nama: x.contoh.nama, kelas: x.contoh.kelas, nis: x.contoh.nis || "" }));
 
     const dampakPeriode = dampak(perJenis);
     const sorotan = [];

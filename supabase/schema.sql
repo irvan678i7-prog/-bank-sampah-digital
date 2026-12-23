@@ -274,7 +274,7 @@ returns json language sql stable security definer set search_path = public as $$
     select kelas, sum(kg) as kg, count(*) as siswa from per_siswa group by kelas
   )
   select case when public.peran_saya() is null then null else json_build_object(
-    'siswa', coalesce((select json_agg(json_build_object('peringkat', x.peringkat, 'nama', x.nama, 'kelas', x.kelas, 'kg', x.kg) order by x.peringkat, x.nama)
+    'siswa', coalesce((select json_agg(json_build_object('peringkat', x.peringkat, 'nama', x.nama, 'kelas', x.kelas, 'kg', x.kg, 'saya', x.id is not distinct from public.siswa_saya()) order by x.peringkat, x.nama)
                          from (select * from urut order by peringkat, nama limit least(greatest(coalesce(p_batas, 10), 1), 50)) x), '[]'::json),
     'kelas', coalesce((select json_agg(json_build_object('kelas', k.kelas, 'kg', k.kg, 'siswa', k.siswa) order by k.kg desc)
                          from (select * from per_kelas order by kg desc limit 10) k), '[]'::json),

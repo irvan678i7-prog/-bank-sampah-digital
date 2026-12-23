@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Uji aturan saldo dan hak akses di database.
 -- Cara pakai: Supabase Dashboard > SQL Editor > tempel seluruh isi file
--- ini > Run. Hasil yang benar (13 uji): satu baris "SEMUA UJI LULUS".
+-- ini > Run. Hasil yang benar (14 uji): satu baris "SEMUA UJI LULUS".
 -- Kalau ada aturan yang rusak, muncul pesan "GAGAL: ...".
 --
 -- Aman untuk database yang sedang dipakai: semua data uji dibuat di dalam
@@ -149,6 +149,17 @@ begin
     get stacked diagnostics pesan = message_text;
     if pesan not like 'Jenis sampah ini sudah tidak dipakai%' then raise; end if;
   end;
+  execute 'reset role';
+
+  -- 14. Peringkat: dua siswa bernama sama di kelas yang sama, hanya baris milik sendiri yang bertanda "saya".
+  update public.siswa set nama = 'Uji Siswa A' where id = b;
+  perform pg_temp.sebagai('00000000-0000-4000-8000-0000000000a3');
+  select count(*) into n from json_array_elements(public.peringkat(now() - interval '1 day', now() + interval '1 day', 50)->'siswa') x
+   where x->>'nama' = 'Uji Siswa A' and (x->>'saya')::boolean;
+  assert n = 1, 'GAGAL: penanda "saya" di peringkat harus tepat satu baris';
+  select count(*) into n from json_array_elements(public.peringkat(now() - interval '1 day', now() + interval '1 day', 50)->'siswa') x
+   where (x->>'saya')::boolean and (x->>'kg')::numeric = 2.5;
+  assert n = 1, 'GAGAL: penanda "saya" di peringkat jatuh ke siswa lain';
   execute 'reset role';
 end $$;
 

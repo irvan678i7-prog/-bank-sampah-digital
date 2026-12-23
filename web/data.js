@@ -86,7 +86,8 @@
         // Kalau server tidak terjangkau, tetap hapus sesi di perangkat ini
         // supaya akun benar-benar keluar (penting di komputer bersama).
         let gagal = true;
-        try { gagal = !!(await sb.auth.signOut()).error; } catch (e) { gagal = true; }
+        // scope local: hanya perangkat ini yang keluar; HP/laptop lain dengan akun yang sama tetap masuk.
+        try { gagal = !!(await sb.auth.signOut({ scope: "local" })).error; } catch (e) { gagal = true; }
         if (gagal) {
           // signOut tidak menghapus sesi bila jaringan putus: hapus langsung dari penyimpanan browser.
           try { if (typeof sb.auth.stopAutoRefresh === "function") sb.auth.stopAutoRefresh(); } catch (e) { /* abaikan */ }
@@ -422,7 +423,7 @@
         const kelas = new Map();
         urut.forEach((x) => { const k = kelas.get(x.kelas) || { kelas: x.kelas, kg: 0, siswa: 0 }; k.kg += x.kg; k.siswa++; kelas.set(x.kelas, k); });
         const saya = u.siswa_id ? urut.find((x) => x.id === u.siswa_id) : null;
-        return jeda({ siswa: urut.slice(0, 10).map(({ id, ...x }) => x),
+        return jeda({ siswa: urut.slice(0, 10).map(({ id, ...x }) => ({ ...x, saya: id === u.siswa_id })),
           kelas: Array.from(kelas.values()).map((k) => ({ ...k, kg: Math.round(k.kg * 100) / 100 })).sort((a, b) => b.kg - a.kg).slice(0, 10),
           saya: saya ? { peringkat: saya.peringkat, kg: saya.kg } : null, peserta: urut.length });
       },

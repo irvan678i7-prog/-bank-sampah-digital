@@ -619,8 +619,8 @@
     const p = await api.peringkat(dari, sampai);
     const label = periode === "bulan" ? now.toLocaleDateString("id-ID", { month: "long", year: "numeric" }) : periode === "tahun" ? "Tahun " + now.getFullYear() : "Sejak awal";
     const maksKelas = p.kelas.length ? p.kelas[0].kg : 1, maksSiswa = p.siswa.length ? p.siswa[0].kg : 1;
-    // Daftar tidak memuat id siswa: baris sendiri dikenali dari nama + peringkat.
-    const milikku = (x) => siswa && p.saya && x.peringkat === p.saya.peringkat && x.nama === pengguna.nama;
+    // Baris sendiri ditandai database (saya). Database lama tanpa tanda itu: kenali dari nama + peringkat.
+    const milikku = (x) => siswa && p.saya && (typeof x.saya === "boolean" ? x.saya : x.peringkat === p.saya.peringkat && x.nama === pengguna.nama);
     const atas = p.saya ? p.siswa.filter((x) => x.kg > p.saya.kg).pop() : null;
     const ajakan = !p.saya ? "" : p.saya.peringkat === 1 ? "Kamu di puncak! Pertahankan, ya."
       : atas ? `Setor ${kg(Math.round((atas.kg - p.saya.kg) * 100) / 100)} lagi untuk menyamai peringkat #${atas.peringkat}.` : "";
@@ -809,7 +809,7 @@
     const JUDUL_7 = "7 hari terakhir · ketuk batang untuk rinciannya";
     const totalKg = bulanIni.reduce((a, r) => a + r.berat_kg, 0);
     const totalNilai = bulanIni.reduce((a, r) => a + r.nilai, 0);
-    const siswaAktif = new Set(bulanIni.map((r) => r.nama + "|" + r.kelas)).size;
+    const siswaAktif = new Set(bulanIni.map((r) => r.nis ? "n:" + r.nis : "k:" + r.nama + "|" + r.kelas)).size;
     const admin = pengguna.peran === "admin";
     const namaBulan = now.toLocaleDateString("id-ID", { month: "long" });
     tampil(`
