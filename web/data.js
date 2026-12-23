@@ -97,7 +97,7 @@
       saatSesiBerakhir(cb) { sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") cb(); }); },
       async penarikanAntara(dari, sampai) {
         const d = await semua(() => sb.from("penarikan").select("id,jumlah,keterangan,dibuat_pada,petugas_nama,siswa(nama,kelas,nis)")
-          .gte("dibuat_pada", dari.toISOString()).lt("dibuat_pada", sampai.toISOString()).order("dibuat_pada"));
+          .gte("dibuat_pada", dari.toISOString()).lt("dibuat_pada", sampai.toISOString()).order("dibuat_pada").order("id"));
         return d.map(petaTarik);
       },
 
@@ -115,7 +115,7 @@
         ok(await sb.from("jenis_sampah").insert({ nama, harga_per_kg }));
       },
       async saldo() {
-        const rows = await semua(() => sb.from("saldo_siswa").select("*").eq("aktif", true).order("nama"));
+        const rows = await semua(() => sb.from("saldo_siswa").select("*").eq("aktif", true).order("nama").order("siswa_id"));
         return rows.map(normSaldo);
       },
       async saldoSatu(siswa_id) {
@@ -179,7 +179,7 @@
         const d = await semua(() => sb.from("setoran")
           .select("id,berat_kg,nilai,harga_per_kg,dibuat_pada,petugas_nama,siswa(nama,kelas,nis),jenis_sampah(nama)")
           .gte("dibuat_pada", dari.toISOString()).lt("dibuat_pada", sampai.toISOString())
-          .order("dibuat_pada"));
+          .order("dibuat_pada").order("id"));
         return d.map(petaSetor);
       },
 

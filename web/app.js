@@ -1490,6 +1490,8 @@
       ev.preventDefault();
       const err = $("#err"); err.textContent = ""; $("#hasil-impor").innerHTML = "";
       const baris = $("#impor").value.split(/\r?\n/).map((b) => b.trim()).filter(Boolean);
+      // Baris judul yang ikut tersalin dari Excel ("Nama, Kelas, NIS") dilewati, jangan jadi akun.
+      if (baris.length && /^nama\b.*\bkelas\b.*\bnis\b/i.test(baris[0])) baris.shift();
       if (!baris.length) { err.textContent = "Tempel daftar siswa dulu."; return; }
       if (baris.length > 100) { err.textContent = `Ada ${baris.length} baris. Maksimal 100 sekali impor; bagi menjadi beberapa kali.`; return; }
       const sandiSama = $("#sandi-sama").value;

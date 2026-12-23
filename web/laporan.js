@@ -49,12 +49,13 @@
   //  co2   : kg emisi CO2 yang dicegah dibanding membuat bahan baru
   //  botol : jumlah botol plastik 600 ml (sekitar 25 g per botol)
   //  pohon : pohon yang tidak perlu ditebang (sekitar 17 pohon per ton kertas)
+  // Kaca dicek lebih dulu: "Botol kaca" jangan sampai terhitung plastik karena kata "botol".
   const FAKTOR_DAMPAK = [
+    { cocok: /kaca|beling/i, co2: 0.3 },
     { cocok: /plastik|botol|pet\b/i, co2: 1.5, botol: 40 },
     { cocok: /kardus|karton/i, co2: 1.0, pohon: 0.017 },
     { cocok: /kertas|koran|buku|majalah/i, co2: 1.0, pohon: 0.017 },
-    { cocok: /logam|besi|kaleng|alumin|tembaga|seng/i, co2: 4.0 },
-    { cocok: /kaca|beling/i, co2: 0.3 }
+    { cocok: /logam|besi|kaleng|alumin|tembaga|seng/i, co2: 4.0 }
   ];
   // daftar: [{nama atau jenis, kg}] -> {kg, co2, botol, pohon}
   function dampak(daftar) {
